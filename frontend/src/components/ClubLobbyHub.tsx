@@ -55,11 +55,11 @@ export function ClubLobbyHub({
       {/* Primary Hero Card (Full-width) */}
       {selectedClub ? (
         liveSession ? (
-          <div className="ps-card p-5 border-l-[3px] border-l-status-playing space-y-4">
+          <div className="ps-card p-5 border-l-[3px] border-l-status-available space-y-4">
             <div className="min-w-0 space-y-1">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-status-playing-bg text-status-playing text-[11px] font-medium">
-                <span className="w-1.5 h-1.5 rounded-full bg-status-playing animate-live-dot" />
-                <span>Đang đánh trực tiếp</span>
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-status-available-bg text-status-available text-[11px] font-medium">
+                <span className="w-1.5 h-1.5 rounded-full bg-status-available animate-live-dot" />
+                <span>Đang diễn ra</span>
               </div>
               <h2 className="text-base sm:text-lg font-semibold truncate">{liveSession.title}</h2>
               <p className="text-xs text-secondary tabular-nums">
@@ -88,9 +88,9 @@ export function ClubLobbyHub({
             </div>
           </div>
         ) : draftSession ? (
-          <div className="ps-card p-5 border-l-[3px] border-l-status-queue space-y-4">
+          <div className="ps-card p-5 border-l-[3px] border-l-status-full space-y-4">
             <div className="min-w-0 space-y-1">
-              <span className="inline-block px-2.5 py-0.5 rounded-full bg-status-queue-bg text-status-queue text-[11px] font-medium">
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-status-full-bg text-status-full text-[11px] font-medium">
                 Chưa bắt đầu
               </span>
               <h2 className="text-base sm:text-lg font-semibold truncate">{draftSession.title}</h2>

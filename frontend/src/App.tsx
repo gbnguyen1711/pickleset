@@ -8,6 +8,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  Clock,
   HalfMoon,
   HomeSimple,
   Play,
@@ -100,8 +101,8 @@ function PublicSessionRoute() {
 function MainApp() {
   const { themePref, setThemePref, toggleTheme } = useTheme();
   const [user, setUser] = useState<AuthResponse | null>(null);
-  // Toggles between guest QuickLobbyWorkspace and AuthPage when signed out.
-  const [showAuthScreen, setShowAuthScreen] = useState(false);
+  // Toggles between guest QuickLobbyWorkspace and AuthPage ('login' or 'register') when signed out.
+  const [authScreenMode, setAuthScreenMode] = useState<'login' | 'register' | null>(null);
   // Prompt newly registered users with 0 clubs to create their first club immediately.
   const [showPostSignupClubPrompt, setShowPostSignupClubPrompt] = useState(false);
   // Non-null overlays SettingsPage on top of the active bottom-nav tab.
@@ -210,7 +211,7 @@ function MainApp() {
     setToken(null);
     setUser(null);
     setSettingsCategory(null);
-    setShowAuthScreen(false);
+    setAuthScreenMode(null);
     setShowPostSignupClubPrompt(false);
     setClubs([]);
     setSelectedClub(null);
@@ -235,7 +236,7 @@ function MainApp() {
     ) : null;
 
   // Maintenance screen for regular users when maintenance_mode is enabled (staff bypasses cleanly)
-  if (sysConfig?.maintenanceMode && !isPlatformStaff && !showAuthScreen) {
+  if (sysConfig?.maintenanceMode && !isPlatformStaff && !authScreenMode) {
     return (
       <div className="min-h-screen bg-main text-primary flex items-center justify-center p-6">
         <div className="ps-card max-w-sm w-full p-6 text-center space-y-4">
@@ -258,7 +259,7 @@ function MainApp() {
                 setToken(null);
                 setUser(null);
               }
-              setShowAuthScreen(true);
+              setAuthScreenMode('login');
             }}
             className="text-xs text-secondary hover:text-accent underline"
           >
@@ -277,16 +278,17 @@ function MainApp() {
     );
   }
 
-  // Unauthenticated visitors land directly in the offline QuickLobbyWorkspace unless they tap Login.
+  // Unauthenticated visitors land directly in the offline QuickLobbyWorkspace unless they tap Login/Register.
   if (!user) {
-    if (showAuthScreen) {
+    if (authScreenMode) {
       return (
         <AuthPage
+          initialMode={authScreenMode}
           registrationEnabled={sysConfig?.enableRegistration ?? true}
-          onBackToLobby={() => setShowAuthScreen(false)}
+          onBackToLobby={() => setAuthScreenMode(null)}
           onAuth={async (auth) => {
             setUser(auth);
-            setShowAuthScreen(false);
+            setAuthScreenMode(null);
             if (sysConfig?.maintenanceMode && (!auth.systemRole || auth.systemRole === 'USER')) {
               return;
             }
@@ -307,7 +309,9 @@ function MainApp() {
     return (
       <QuickLobbyWorkspace
         isGuestLobby={true}
-        onRequestLogin={() => setShowAuthScreen(true)}
+        registrationEnabled={sysConfig?.enableRegistration ?? true}
+        onRequestLogin={() => setAuthScreenMode('login')}
+        onRequestRegister={() => setAuthScreenMode('register')}
         ratingMode={ratingMode}
         onRatingModeChange={setRatingMode}
         themePref={themePref}
@@ -506,7 +510,7 @@ function MainApp() {
             )}
 
             {nav !== 'menu' && (
-              <div className="mb-4 flex items-center justify-between gap-2">
+              <div className="mb-4 flex items-center justify-between gap-1.5 sm:gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -517,9 +521,9 @@ function MainApp() {
                     setCreatingSession(false);
                     setNav('menu');
                   }}
-                  className="min-h-[44px] px-3.5 rounded-xl bg-card border border-subtle hover:border-strong hover:bg-elevated text-sm font-medium text-primary inline-flex items-center gap-2 active:scale-95 transition"
+                  className="min-h-[44px] px-3 sm:px-3.5 rounded-xl bg-card border border-subtle hover:border-strong hover:bg-elevated text-xs sm:text-sm font-medium text-primary inline-flex items-center gap-1.5 sm:gap-2 active:scale-95 transition shrink-0"
                 >
-                  <ArrowLeft className="w-4 h-4 text-accent" />
+                  <ArrowLeft className="w-4 h-4 text-accent shrink-0" />
                   <span>
                     {nav === 'live' && creatingSession && activeSession
                       ? 'Quay lại sân'
@@ -530,10 +534,24 @@ function MainApp() {
                 {nav === 'live' && selectedClub && !creatingSession && (
                   <button
                     type="button"
-                    onClick={() => setCreatingSession(true)}
-                    className="ps-btn-primary !min-h-[44px] text-xs sm:text-sm flex items-center gap-1.5 shrink-0"
+                    onClick={() => {
+                      setCreatingSession(false);
+                      setNav('history');
+                    }}
+                    className="min-h-[38px] px-2.5 sm:px-3 rounded-xl bg-card border border-subtle hover:border-strong hover:bg-elevated text-xs font-medium text-secondary hover:text-primary inline-flex items-center gap-1 active:scale-95 transition"
                   >
-                    <Plus className="w-4 h-4" />
+                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Lịch sử đấu</span>
+                  </button>
+                )}
+
+                {nav === 'live' && selectedClub && !creatingSession && (
+                  <button
+                    type="button"
+                    onClick={() => setCreatingSession(true)}
+                    className="ps-btn-primary !min-h-[44px] !px-3 sm:!px-4 text-xs sm:text-sm flex items-center gap-1 shrink-0"
+                  >
+                    <Plus className="w-4 h-4 shrink-0" />
                     <span>Tạo buổi mới</span>
                   </button>
                 )}
@@ -600,10 +618,10 @@ function MainApp() {
                                   <span
                                     className={`w-2 h-2 rounded-full shrink-0 ${
                                       s.status === 'LIVE'
-                                        ? 'bg-status-playing animate-live-dot'
+                                        ? 'bg-status-available animate-live-dot'
                                         : s.status === 'DRAFT'
-                                        ? 'bg-status-queue'
-                                        : 'bg-status-full'
+                                        ? 'bg-status-full'
+                                        : 'bg-status-danger'
                                     }`}
                                   />
                                   <span className="text-xs font-medium truncate text-primary">

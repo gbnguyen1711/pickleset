@@ -105,17 +105,17 @@ function evaluateProfile(scores10: Record<string, number>) {
   const duprMax = Math.round((duprCenter + 0.13) * 100) / 100;
 
   // Heuristic playstyle badge based on which skill axis dominates the player's profile.
-  let playstyleTitle = 'Tay vợt Toàn diện (All-Rounder)';
+  let playstyleTitle = 'Tay vợt Toàn diện';
   let playstyleSubtitle = 'Công thủ cân bằng, dễ ghép hợp cạ với mọi đồng đội';
 
   if (scores10.drive >= scores10.drop + 2 && scores10.drive >= scores10.dink + 2) {
-    playstyleTitle = 'Pháo thủ cuối sân (Banger)';
+    playstyleTitle = 'Pháo thủ cuối sân';
     playstyleSubtitle = 'Thích giải quyết bằng tốc độ và lực đánh áp đảo';
   } else if (scores10.dink >= 7 && scores10.drop >= 7 && scores10.dink > scores10.drive) {
-    playstyleTitle = 'Bậc thầy nhà bếp (Kitchen Master)';
+    playstyleTitle = 'Bậc thầy nhà bếp';
     playstyleSubtitle = 'Kiên nhẫn điều bóng mềm khiến đối thủ tự gãy';
   } else if (scores10.reset >= 7 && scores10.reset >= scores10.drive + 1) {
-    playstyleTitle = 'Bức tường phòng thủ (Reset Wall)';
+    playstyleTitle = 'Bức tường phòng thủ';
     playstyleSubtitle = 'Hóa giải bóng smash cực lì, càng đánh bền càng khó chịu';
   } else if (weighted < 3.6) {
     playstyleTitle = 'Tân binh đầy tiềm năng';
@@ -306,8 +306,8 @@ export function SkillRadarEvaluator({
             </div>
           )}
 
-          <div className="p-3 rounded-xl bg-accent-soft border border-accent-border">
-            <p className="text-xs font-medium text-accent">{profile.playstyleTitle}</p>
+          <div className="p-3 rounded-xl bg-card border border-subtle">
+            <p className="text-xs font-semibold text-primary">{profile.playstyleTitle}</p>
             <p className="text-xs text-secondary mt-0.5">{profile.playstyleSubtitle}</p>
           </div>
         </div>

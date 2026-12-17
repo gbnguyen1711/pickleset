@@ -303,7 +303,7 @@ input[type="range"]::-moz-range-thumb {
     opacity: 1;
   }
   50% {
-    opacity: 0.35;
+    opacity: 0.45;
   }
 }
 
@@ -336,7 +336,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .animate-live-dot {
-  animation: psLivePulse 1.8s ease-in-out infinite;
+  animation: psLivePulse 3.6s ease-in-out infinite;
 }
 
 @layer components {

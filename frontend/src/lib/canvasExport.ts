@@ -49,28 +49,27 @@ export function downloadSkillCardPng(data: SkillCardExportData) {
   ctx.fillStyle = p.bgMain;
   ctx.fillRect(0, 0, 1080, 1180);
 
-  ctx.fillStyle = p.accent;
-  ctx.fillRect(0, 0, 1080, 12);
-
-  ctx.fillStyle = p.accent;
-  ctx.font = '600 24px "Be Vietnam Pro", sans-serif';
+  ctx.fillStyle = p.textSecondary;
+  ctx.font = '600 22px "Be Vietnam Pro", sans-serif';
   ctx.fillText(
-    data.mode === 'REC'
-      ? 'PICKLESET · ĐO TRÌNH PHONG TRÀO (THANG 5)'
-      : 'PICKLESET · ĐO DUPR ƯỚC LƯỢNG (THANG 10)',
+    data.mode === 'REC' ? 'PICKLESET' : 'PICKLESET   DUPR',
     72,
-    86
+    82
   );
 
   ctx.fillStyle = p.textPrimary;
   ctx.font = '600 54px "Be Vietnam Pro", sans-serif';
-  ctx.fillText(data.playerName || 'Tay vợt Pickleball', 72, 164);
+  ctx.fillText(data.playerName || 'Tay vợt Pickleball', 72, 158);
 
-  ctx.fillStyle = p.bgElevated;
-  roundRect(ctx, 72, 194, 936, 92, 16);
+  ctx.fillStyle = p.bgCard;
+  roundRect(ctx, 72, 192, 936, 94, 18);
   ctx.fill();
-  ctx.fillStyle = p.accent;
-  ctx.font = '600 24px "Be Vietnam Pro", sans-serif';
+  ctx.strokeStyle = p.border;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.fillStyle = p.textPrimary;
+  ctx.font = '600 25px "Be Vietnam Pro", sans-serif';
   ctx.fillText(data.playstyleTitle, 100, 232);
   ctx.fillStyle = p.textSecondary;
   ctx.font = '400 20px "Be Vietnam Pro", sans-serif';
@@ -80,6 +79,9 @@ export function downloadSkillCardPng(data: SkillCardExportData) {
     ctx.fillStyle = p.bgCard;
     roundRect(ctx, 72, 314, 936, 174, 22);
     ctx.fill();
+    ctx.strokeStyle = p.border;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
     ctx.fillStyle = p.textSecondary;
     ctx.font = '500 22px "Be Vietnam Pro", sans-serif';
     ctx.fillText('TRÌNH PHONG TRÀO', 108, 366);
@@ -90,6 +92,9 @@ export function downloadSkillCardPng(data: SkillCardExportData) {
     ctx.fillStyle = p.bgCard;
     roundRect(ctx, 72, 314, 450, 174, 22);
     ctx.fill();
+    ctx.strokeStyle = p.border;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
     ctx.fillStyle = p.textSecondary;
     ctx.font = '500 22px "Be Vietnam Pro", sans-serif';
     ctx.fillText('DUPR ƯỚC LƯỢNG', 108, 366);
@@ -100,6 +105,9 @@ export function downloadSkillCardPng(data: SkillCardExportData) {
     ctx.fillStyle = p.bgCard;
     roundRect(ctx, 558, 314, 450, 174, 22);
     ctx.fill();
+    ctx.strokeStyle = p.border;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
     ctx.fillStyle = p.textSecondary;
     ctx.font = '500 22px "Be Vietnam Pro", sans-serif';
     ctx.fillText('TRÌNH PHONG TRÀO', 594, 366);
@@ -108,9 +116,9 @@ export function downloadSkillCardPng(data: SkillCardExportData) {
     ctx.fillText(data.recRating.toFixed(2), 594, 454);
   }
 
-  const cx = 310;
-  const cy = 810;
-  const maxR = 185;
+  const cx = 290;
+  const cy = 805;
+  const maxR = 160;
   const n = data.skills.length;
 
   for (let step = 1; step <= 5; step++) {
@@ -129,6 +137,27 @@ export function downloadSkillCardPng(data: SkillCardExportData) {
     ctx.stroke();
   }
 
+  // Spokes + English skill vertex labels around the pentagon (Serve, Drive, Dink, Drop, Reset)
+  ctx.save();
+  ctx.font = '600 21px "Be Vietnam Pro", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  data.skills.forEach((s, i) => {
+    const angle = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + maxR * Math.cos(angle), cy + maxR * Math.sin(angle));
+    ctx.strokeStyle = p.border;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    const lx = cx + (maxR + 36) * Math.cos(angle);
+    const ly = cy + (maxR + 30) * Math.sin(angle);
+    ctx.fillStyle = p.textSecondary;
+    ctx.fillText(s.label, lx, ly);
+  });
+  ctx.restore();
+
   ctx.beginPath();
   data.skills.forEach((s, i) => {
     const r = (s.score / data.maxScale) * maxR;
@@ -142,7 +171,7 @@ export function downloadSkillCardPng(data: SkillCardExportData) {
   ctx.fillStyle = p.accentSoft;
   ctx.fill();
   ctx.strokeStyle = p.accent;
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 3;
   ctx.stroke();
 
   let barY = 585;
@@ -186,12 +215,9 @@ export function downloadSessionSummaryPng(detail: SessionDetail) {
   ctx.fillStyle = p.bgMain;
   ctx.fillRect(0, 0, 1080, 1350);
 
-  ctx.fillStyle = p.accent;
-  ctx.fillRect(0, 0, 1080, 12);
-
-  ctx.fillStyle = p.accent;
-  ctx.font = '600 24px "Be Vietnam Pro", sans-serif';
-  ctx.fillText(detail.clubName.toUpperCase(), 72, 86);
+  ctx.fillStyle = p.textSecondary;
+  ctx.font = '600 22px "Be Vietnam Pro", sans-serif';
+  ctx.fillText(detail.clubName.toUpperCase(), 72, 82);
 
   ctx.fillStyle = p.textPrimary;
   ctx.font = '600 48px "Be Vietnam Pro", sans-serif';
@@ -226,6 +252,7 @@ export function downloadSessionSummaryPng(detail: SessionDetail) {
   ctx.fillText('HIỆU SỐ', 910, y);
   y += 28;
 
+  const participantById = new Map(detail.participants.map((pt) => [pt.playerId, pt]));
   const topRows = detail.stats.leaderboard.slice(0, 12);
   topRows.forEach((row, idx) => {
     ctx.fillStyle = idx % 2 === 0 ? p.bgCard : p.bgElevated;
@@ -254,9 +281,12 @@ export function downloadSessionSummaryPng(detail: SessionDetail) {
       ctx.fillText(badgeText, badgeX + 10, y + 40);
     }
 
+    const offset = participantById.get(row.playerId)?.fairnessOffset ?? 0;
+    const matchCountLabel =
+      offset > 0 ? `${row.matchesPlayed}/${row.matchesPlayed + offset} trận` : `${row.matchesPlayed} trận`;
     ctx.fillStyle = p.textPrimary;
     ctx.font = '500 25px "Be Vietnam Pro", sans-serif';
-    ctx.fillText(`${row.matchesPlayed} trận`, 565, y + 43);
+    ctx.fillText(matchCountLabel, 555, y + 43);
 
     ctx.fillStyle = p.available;
     ctx.fillText(

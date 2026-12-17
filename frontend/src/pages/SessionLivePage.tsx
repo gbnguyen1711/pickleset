@@ -980,16 +980,18 @@ export function SessionLivePage({
                 {detail.clubName}
               </p>
               {isEnded ? (
-                <span className="px-2 py-0.5 rounded-full bg-status-full-bg text-status-full text-[10px] font-medium shrink-0">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-status-danger-bg text-status-danger text-[10px] font-medium shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-status-danger" />
                   Đã kết thúc
                 </span>
               ) : isDraft ? (
-                <span className="px-2 py-0.5 rounded-full bg-status-queue-bg text-status-queue text-[10px] font-medium shrink-0">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-status-full-bg text-status-full text-[10px] font-medium shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-status-full" />
                   Chưa bắt đầu
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-status-playing-bg text-status-playing text-[10px] font-medium shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-status-playing animate-live-dot" />
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-status-available-bg text-status-available text-[10px] font-medium shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-status-available animate-live-dot" />
                   Đang diễn ra
                 </span>
               )}
@@ -1022,36 +1024,27 @@ export function SessionLivePage({
           </div>
         </div>
 
-        {/* Compact 4-column session metadata */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-2 border-t border-subtle text-xs tabular-nums">
-          <div className="px-2.5 py-1.5 rounded-lg ps-subtle flex flex-col">
-            <span className="text-[10px] text-muted">{!isStateless ? 'Lịch đánh' : 'Ngày giờ'}</span>
-            <span className="font-medium text-primary mt-0.5 truncate">
-              {formatSessionDateTime(scheduledIso)}
-            </span>
-          </div>
-          <div className="px-2.5 py-1.5 rounded-lg ps-subtle flex flex-col">
-            <span className="text-[10px] text-muted">{!isStateless ? 'Có mặt' : 'Người chơi'}</span>
-            <span className="font-medium text-primary mt-0.5">
-              {!isStateless
-                ? `${presentCount}/${detail.participants.length}`
-                : `${detail.participants.length}/${hardCap}`}
-            </span>
-          </div>
-          <div className="px-2.5 py-1.5 rounded-lg ps-subtle flex flex-col">
-            <span className="text-[10px] text-muted">Sân · Điểm</span>
-            <span className="font-medium text-primary mt-0.5 truncate">
-              {closedCourts.length > 0
-                ? `${openCourts.length}/${detail.courts.length} mở · Chạm ${targetScore}`
-                : `${detail.courts.length} sân · Chạm ${targetScore}`}
-            </span>
-          </div>
-          <div className="px-2.5 py-1.5 rounded-lg ps-subtle flex flex-col">
-            <span className="text-[10px] text-muted">Cân / Kéo</span>
-            <span className="font-medium text-primary mt-0.5">
-              {detail.session.balancedRatio}/{100 - detail.session.balancedRatio}
-            </span>
-          </div>
+        {/* Compact single-row session metadata (no boxy cards) */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-1 text-xs text-secondary tabular-nums">
+          <span className="font-medium text-primary">{formatSessionDateTime(scheduledIso)}</span>
+          <span className="text-muted">·</span>
+          <span>
+            {!isStateless
+              ? `${presentCount}/${detail.participants.length} có mặt`
+              : `${detail.participants.length}/${hardCap} người`}
+          </span>
+          <span className="text-muted">·</span>
+          <span>
+            {closedCourts.length > 0
+              ? `${openCourts.length}/${detail.courts.length} sân mở`
+              : `${detail.courts.length} sân`}
+          </span>
+          <span className="text-muted">·</span>
+          <span>Chạm {targetScore}</span>
+          <span className="text-muted">·</span>
+          <span>
+            {detail.session.balancedRatio}/{100 - detail.session.balancedRatio}
+          </span>
         </div>
 
         {/* Admin Quick Action Toolbar */}
@@ -1142,10 +1135,10 @@ export function SessionLivePage({
       {!isEnded && tab === 'courts' && (
         <div className="space-y-3">
           {isDraft && !isEnded && (
-            <div className="ps-card p-5 text-center space-y-3 border-l-[3px] border-l-status-queue">
+            <div className="ps-card p-5 text-center space-y-3 border-l-[3px] border-l-status-full">
               {!isStateless ? (
                 <>
-                  <span className="inline-block px-2.5 py-1 rounded-full bg-status-queue-bg text-status-queue text-[11px] font-medium tabular-nums">
+                  <span className="inline-block px-2.5 py-1 rounded-full bg-status-full-bg text-status-full text-[11px] font-medium tabular-nums">
                     Chưa bắt đầu{startComp ? ` · ${startComp.label}` : ''}
                   </span>
                   <p className="text-sm font-semibold">Điểm danh trước khi xếp sân</p>
@@ -1260,10 +1253,10 @@ export function SessionLivePage({
             const courtBorder = court.closingAfterMatch
               ? 'border-l-[3px] border-l-status-playing'
               : playing
-              ? 'border-l-[3px] border-l-status-playing'
+              ? 'border-l-[3px] border-l-status-available'
               : isEnded
-              ? 'border-l-[3px] border-l-status-full'
-              : 'border-l-[3px] border-l-status-available';
+              ? 'border-l-[3px] border-l-status-danger'
+              : 'border-l-[3px] border-l-status-full';
 
             return (
               <div key={court.id} className={`ps-card p-4 space-y-3 ${courtBorder}`}>
@@ -1272,10 +1265,10 @@ export function SessionLivePage({
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${
                         playing
-                          ? 'bg-status-playing animate-live-dot'
+                          ? 'bg-status-available animate-live-dot'
                           : isEnded
-                          ? 'bg-status-full'
-                          : 'bg-status-available'
+                          ? 'bg-status-danger'
+                          : 'bg-status-full'
                       }`}
                     />
                     <span className="text-base font-semibold">{court.name}</span>
@@ -1333,8 +1326,8 @@ export function SessionLivePage({
                       <span
                         className={`px-2.5 py-0.5 rounded-md text-[11px] font-medium ${
                           isEnded
-                            ? 'bg-status-full-bg text-status-full'
-                            : 'bg-status-available-bg text-status-available'
+                            ? 'bg-status-danger-bg text-status-danger'
+                            : 'bg-status-full-bg text-status-full'
                         }`}
                       >
                         {isEnded ? 'Đã kết thúc' : 'Sân trống'}
@@ -1663,19 +1656,19 @@ export function SessionLivePage({
                   key: 'QUEUED',
                   label: 'Đang Chờ',
                   count: queuedMatches.length,
-                  dot: 'bg-status-queue',
+                  dot: 'bg-status-full',
                 },
                 {
                   key: 'PLAYING',
                   label: 'Đang Đánh',
                   count: playingMatchesList.length,
-                  dot: 'bg-status-playing animate-live-dot',
+                  dot: 'bg-status-available animate-live-dot',
                 },
                 {
                   key: 'COMPLETED',
                   label: 'Đã Đánh',
                   count: completedMatchesList.length,
-                  dot: 'bg-status-available',
+                  dot: 'bg-status-danger',
                 },
               ] as const
             ).map((opt) => {
@@ -1802,11 +1795,11 @@ export function SessionLivePage({
                   return (
                     <div
                       key={m.id}
-                      className="ps-card p-3.5 space-y-2.5 border-l-[3px] border-l-status-playing"
+                      className="ps-card p-3.5 space-y-2.5 border-l-[3px] border-l-status-available"
                     >
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                          <span className="px-2 py-0.5 rounded-md bg-status-playing-bg text-status-playing font-semibold tabular-nums shrink-0">
+                          <span className="px-2 py-0.5 rounded-md bg-status-available-bg text-status-available font-semibold tabular-nums shrink-0">
                             Trận {matchNum}
                           </span>
                           <span className="font-semibold text-primary truncate">
@@ -2216,9 +2209,25 @@ export function SessionLivePage({
                     </span>
 
                     <div className="flex justify-center">
-                      <span className="px-2.5 py-1 rounded-lg bg-elevated text-xs font-medium tabular-nums text-center">
-                        {row.matchesPlayed} trận
-                      </span>
+                      {(() => {
+                        const offset = !isStateless ? (pMeta?.fairnessOffset ?? 0) : 0;
+                        const label =
+                          offset > 0
+                            ? `${row.matchesPlayed}/${row.matchesPlayed + offset} trận`
+                            : `${row.matchesPlayed} trận`;
+                        return (
+                          <span
+                            title={
+                              offset > 0
+                                ? `Đã đánh ${row.matchesPlayed} trận (nếu đến đúng giờ là ${row.matchesPlayed + offset} trận)`
+                                : undefined
+                            }
+                            className="px-2.5 py-1 rounded-lg bg-elevated text-xs font-medium tabular-nums text-center whitespace-nowrap"
+                          >
+                            {label}
+                          </span>
+                        );
+                      })()}
                     </div>
                   </div>
                 );

@@ -51,7 +51,9 @@ interface QuickPlayerDraft {
 
 interface Props {
   isGuestLobby: boolean;
+  registrationEnabled?: boolean;
   onRequestLogin?: () => void;
+  onRequestRegister?: () => void;
   ratingMode: RatingDisplayMode;
   onRatingModeChange: (m: RatingDisplayMode) => void;
   themePref?: ThemePreference;
@@ -71,7 +73,9 @@ const DEFAULT_PLAYERS: QuickPlayerDraft[] = [
 
 export function QuickLobbyWorkspace({
   isGuestLobby,
+  registrationEnabled = true,
   onRequestLogin,
+  onRequestRegister,
   ratingMode,
   onRatingModeChange,
   themePref,
@@ -1004,13 +1008,14 @@ export function QuickLobbyWorkspace({
             </div>
           </button>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             {onCycleTheme && (
               <button
                 type="button"
                 onClick={onCycleTheme}
                 title="Đổi chế độ Sáng / Tối"
-                className="min-h-[42px] min-w-[42px] px-2.5 sm:px-3 rounded-xl border border-subtle bg-card hover:bg-elevated flex items-center justify-center gap-1.5 text-xs font-medium"
+                aria-label="Đổi chế độ Sáng / Tối"
+                className="min-h-[40px] min-w-[40px] px-2 sm:px-2.5 rounded-xl border border-subtle bg-card hover:bg-elevated flex items-center justify-center gap-1.5 text-xs font-medium"
               >
                 {isDarkTheme(themePref) ? (
                   <HalfMoon className="w-4 h-4 text-accent" />
@@ -1026,10 +1031,19 @@ export function QuickLobbyWorkspace({
               <button
                 type="button"
                 onClick={onRequestLogin}
-                className="ps-btn-primary !min-h-[42px] !px-3.5 text-xs flex items-center gap-1.5"
+                className="ps-btn-secondary !min-h-[40px] !px-2.5 sm:!px-3.5 text-xs flex items-center gap-1"
               >
-                <LogIn className="w-4 h-4" />
+                <LogIn className="w-3.5 h-3.5 hidden sm:block" />
                 <span>Đăng nhập</span>
+              </button>
+            )}
+            {registrationEnabled && onRequestRegister && (
+              <button
+                type="button"
+                onClick={onRequestRegister}
+                className="ps-btn-primary !min-h-[40px] !px-3 sm:!px-3.5 text-xs"
+              >
+                Đăng ký
               </button>
             )}
           </div>

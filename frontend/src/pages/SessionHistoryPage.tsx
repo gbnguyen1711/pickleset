@@ -234,10 +234,10 @@ export function SessionHistoryPage({
 
             const borderClass =
               s.status === 'LIVE'
-                ? 'border-l-[3px] border-l-status-playing'
+                ? 'border-l-[3px] border-l-status-available'
                 : s.status === 'DRAFT'
-                ? 'border-l-[3px] border-l-status-queue'
-                : 'border-l-[3px] border-l-status-full';
+                ? 'border-l-[3px] border-l-status-full'
+                : 'border-l-[3px] border-l-status-danger';
 
             return (
               <div
@@ -266,9 +266,15 @@ export function SessionHistoryPage({
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        {s.status === 'LIVE' && (
-                          <span className="w-2 h-2 rounded-full bg-status-playing animate-live-dot shrink-0" />
-                        )}
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            s.status === 'LIVE'
+                              ? 'bg-status-available animate-live-dot'
+                              : s.status === 'DRAFT'
+                              ? 'bg-status-full'
+                              : 'bg-status-danger'
+                          }`}
+                        />
                         <span className="font-medium text-sm sm:text-base truncate">{s.title}</span>
                       </div>
                       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-secondary tabular-nums mt-1">
@@ -288,13 +294,13 @@ export function SessionHistoryPage({
                     <span
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-medium ${
                         s.status === 'LIVE'
-                          ? 'bg-status-playing-bg text-status-playing'
+                          ? 'bg-status-available-bg text-status-available'
                           : s.status === 'DRAFT'
-                          ? 'bg-status-queue-bg text-status-queue'
-                          : 'bg-status-full-bg text-status-full'
+                          ? 'bg-status-full-bg text-status-full'
+                          : 'bg-status-danger-bg text-status-danger'
                       }`}
                     >
-                      {s.status === 'LIVE' ? 'Đang diễn ra' : s.status === 'DRAFT' ? 'Chưa bắt đầu' : 'Đã chốt'}
+                      {s.status === 'LIVE' ? 'Đang diễn ra' : s.status === 'DRAFT' ? 'Chưa bắt đầu' : 'Đã kết thúc'}
                     </span>
                     {!selectMode && (
                       <NavArrowDown

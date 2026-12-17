@@ -2,7 +2,7 @@
  * Email/password Login & Registration screen for Club Hosts and Co-hosts.
  * Guests who only want offline quick-pairing or public spectator links do not need to visit this page.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, ShieldCheck } from 'iconoir-react';
 import { api, setToken } from '../api';
 import type { AuthResponse } from '../types';
@@ -11,10 +11,19 @@ interface Props {
   onAuth: (auth: AuthResponse) => Promise<void> | void;
   onBackToLobby?: () => void;
   registrationEnabled?: boolean;
+  initialMode?: 'login' | 'register';
 }
 
-export function AuthPage({ onAuth, onBackToLobby, registrationEnabled = true }: Props) {
-  const [rawMode, setMode] = useState<'login' | 'register'>('login');
+export function AuthPage({
+  onAuth,
+  onBackToLobby,
+  registrationEnabled = true,
+  initialMode = 'login',
+}: Props) {
+  const [rawMode, setMode] = useState<'login' | 'register'>(initialMode);
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
   const mode = registrationEnabled ? rawMode : 'login';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
