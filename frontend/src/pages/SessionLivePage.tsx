@@ -7,7 +7,7 @@
  * Includes live per-court elapsed timers, 1-tap player swap, Undo stack, post-session rating suggestions,
  * PNG leaderboard export, and a VND court/ball cost splitter.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Calculator,
@@ -199,6 +199,9 @@ export function SessionLivePage({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const busyRef = useRef(false);
+  busyRef.current = busy;
+  const refreshingRef = useRef(false);
 
   function applyDetail(next: SessionDetail) {
     setInternalDetail(next);
@@ -206,7 +209,9 @@ export function SessionLivePage({
   }
 
   async function refresh() {
-    if (isStateless) return;
+    if (isStateless || busyRef.current || refreshingRef.current) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    refreshingRef.current = true;
     try {
       const next =
         publicCode && !isAdmin
@@ -216,26 +221,42 @@ export function SessionLivePage({
           : publicCode
           ? await api.getPublicSession(publicCode)
           : null;
-      if (next) applyDetail(next);
+      if (next && !busyRef.current) applyDetail(next);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không tải được dữ liệu sân.');
+    } finally {
+      refreshingRef.current = false;
     }
   }
 
-  // Poll backend every 15s so co-hosts and public spectators stay in sync (disabled for offline Quick Lobby).
+  // Visibility-aware polling: pauses when screen is locked/backgrounded, skips while a mutation is in flight,
+  // and immediately syncs when the user returns to the tab.
   useEffect(() => {
     if (isStateless) return;
     if (!detail && publicCode) refresh();
-    const timer = setInterval(refresh, 15000);
-    return () => clearInterval(timer);
+    const intervalMs = isAdmin ? 25000 : 15000;
+    const timer = setInterval(() => {
+      if (!document.hidden && !busyRef.current) refresh();
+    }, intervalMs);
+    const onVisibility = () => {
+      if (!document.hidden && !busyRef.current) refresh();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [publicCode, isStateless]);
+  }, [publicCode, isStateless, isAdmin]);
 
-  // 1-second clock tick drives the live `MM:SS` elapsed timer on every active court card.
+  // 1-second clock tick drives the live `MM:SS` elapsed timer only while the session is active & visible.
   useEffect(() => {
-    const tick = setInterval(() => setNowMs(Date.now()), 1000);
+    if (detail?.session.status === 'ENDED') return;
+    const tick = setInterval(() => {
+      if (!document.hidden) setNowMs(Date.now());
+    }, 1000);
     return () => clearInterval(tick);
-  }, []);
+  }, [detail?.session.status]);
 
   // Once a session ends, the "courts" tab is hidden; automatically pivot to the summary "stats" tab.
   useEffect(() => {

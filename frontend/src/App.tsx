@@ -133,26 +133,35 @@ function MainApp() {
     setAdmins(a);
     setSessions(s);
     if (s.length > 0) {
-      setActiveSession(await api.getSession(s[0].id));
+      try {
+        setActiveSession(await api.getSession(s[0].id));
+      } catch {
+        setActiveSession(null);
+      }
     } else {
       setActiveSession(null);
     }
   }
 
-  /** Restores an existing JWT session on app startup; clears invalid tokens silently to allow guest mode. */
+  /**
+   * Restores an existing JWT session on app startup in 1 parallel round-trip (`me` + `listClubs`),
+   * unblocking the Main Menu immediately while club roster/sessions hydrate in the background.
+   */
   async function bootstrap() {
     if (!getToken()) {
       setBooting(false);
       return;
     }
     try {
-      const me = await api.me();
+      const [me, myClubs] = await Promise.all([api.me(), api.listClubs()]);
       setUser(me);
-      const myClubs = await api.listClubs();
       setClubs(myClubs);
       if (myClubs.length > 0) {
         setSelectedClub(myClubs[0]);
-        await loadClubData(myClubs[0]);
+        setBooting(false);
+        // Hydrate roster & latest session without blocking the initial Main Menu paint
+        void loadClubData(myClubs[0]).catch(() => {});
+        return;
       }
     } catch {
       setToken(null);
@@ -655,8 +664,11 @@ function MainApp() {
                         onClubRosterChanged={async () => {
                           setPlayers(await api.listPlayers(selectedClub.id));
                         }}
-                        onDetailUpdated={async () => {
-                          setSessions(await api.listSessions(selectedClub.id));
+                        onDetailUpdated={(next) => {
+                          setActiveSession(next);
+                          setSessions((prev) =>
+                            prev.map((s) => (s.id === next.session.id ? next.session : s))
+                          );
                         }}
                         ratingMode={ratingMode}
                         onRatingModeChange={setRatingMode}

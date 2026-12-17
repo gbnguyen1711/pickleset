@@ -4,16 +4,20 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pickleset.domain.SystemSetting;
 import com.pickleset.repository.SystemSettingRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
  * Typed reader and writer for runtime {@link SystemSetting} entries stored in {@code system_settings}.
- * Provides safe fallbacks if a setting is missing or contains malformed JSON.
+ * Caches the full settings snapshot in memory with a short TTL (default 60s) and immediately
+ * invalidates on every write, avoiding a remote DB round-trip inside {@code MaintenanceModeFilter}
+ * on every incoming HTTP request.
  */
 @Service
 public class SystemSettingService {
@@ -25,25 +29,56 @@ public class SystemSettingService {
 
     private final SystemSettingRepository settingRepository;
     private final ObjectMapper objectMapper;
+    private final long cacheTtlMs;
 
-    public SystemSettingService(SystemSettingRepository settingRepository, ObjectMapper objectMapper) {
+    private volatile Map<String, String> cachedValues;
+    private volatile long cacheExpiresAtMs;
+
+    public SystemSettingService(
+            SystemSettingRepository settingRepository,
+            ObjectMapper objectMapper,
+            @Value("${app.cache.settings-ttl-ms:60000}") long cacheTtlMs) {
         this.settingRepository = settingRepository;
         this.objectMapper = objectMapper;
+        this.cacheTtlMs = Math.max(0L, cacheTtlMs);
     }
 
     public record GlobalAnnouncement(boolean enabled, String message, String type) {}
 
+    private Map<String, String> loadSettingsSnapshot() {
+        long now = System.currentTimeMillis();
+        Map<String, String> current = cachedValues;
+        if (cacheTtlMs > 0 && current != null && now < cacheExpiresAtMs) {
+            return current;
+        }
+        Map<String, String> fresh = new HashMap<>();
+        for (SystemSetting s : settingRepository.findAll()) {
+            if (s.getSettingKey() != null && s.getValueJson() != null) {
+                fresh.put(s.getSettingKey(), s.getValueJson());
+            }
+        }
+        Map<String, String> immutable = Map.copyOf(fresh);
+        if (cacheTtlMs > 0) {
+            cachedValues = immutable;
+            cacheExpiresAtMs = now + cacheTtlMs;
+        }
+        return immutable;
+    }
+
+    public void invalidateCache() {
+        cachedValues = null;
+        cacheExpiresAtMs = 0L;
+    }
+
     public int getDefaultMaxClubs() {
-        return settingRepository.findById(KEY_DEFAULT_MAX_CLUBS)
-                .map(s -> {
-                    try {
-                        int val = Integer.parseInt(s.getValueJson().trim());
-                        return Math.max(1, Math.min(100, val));
-                    } catch (NumberFormatException e) {
-                        return 10;
-                    }
-                })
-                .orElse(10);
+        String raw = loadSettingsSnapshot().get(KEY_DEFAULT_MAX_CLUBS);
+        if (raw == null) return 10;
+        try {
+            int val = Integer.parseInt(raw.trim());
+            return Math.max(1, Math.min(100, val));
+        } catch (NumberFormatException e) {
+            return 10;
+        }
     }
 
     public boolean isMaintenanceMode() {
@@ -59,19 +94,17 @@ public class SystemSettingService {
     }
 
     public GlobalAnnouncement getGlobalAnnouncement() {
-        return settingRepository.findById(KEY_GLOBAL_ANNOUNCEMENT)
-                .map(s -> {
-                    try {
-                        JsonNode node = objectMapper.readTree(s.getValueJson());
-                        boolean enabled = node.path("enabled").asBoolean(false);
-                        String message = node.path("message").asText("");
-                        String type = node.path("type").asText("info");
-                        return new GlobalAnnouncement(enabled, message, type);
-                    } catch (Exception e) {
-                        return new GlobalAnnouncement(false, "", "info");
-                    }
-                })
-                .orElse(new GlobalAnnouncement(false, "", "info"));
+        String raw = loadSettingsSnapshot().get(KEY_GLOBAL_ANNOUNCEMENT);
+        if (raw == null) return new GlobalAnnouncement(false, "", "info");
+        try {
+            JsonNode node = objectMapper.readTree(raw);
+            boolean enabled = node.path("enabled").asBoolean(false);
+            String message = node.path("message").asText("");
+            String type = node.path("type").asText("info");
+            return new GlobalAnnouncement(enabled, message, type);
+        } catch (Exception e) {
+            return new GlobalAnnouncement(false, "", "info");
+        }
     }
 
     public List<SystemSetting> listAll() {
@@ -92,6 +125,7 @@ public class SystemSettingService {
         setting.setUpdatedBy(updatedByUserId);
         setting.setUpdatedAt(Instant.now());
         settingRepository.save(setting);
+        invalidateCache();
     }
 
     @Transactional
@@ -109,13 +143,11 @@ public class SystemSettingService {
     }
 
     private boolean readBoolean(String key, boolean defaultValue) {
-        return settingRepository.findById(key)
-                .map(s -> {
-                    String raw = s.getValueJson() != null ? s.getValueJson().trim().toLowerCase() : "";
-                    if ("true".equals(raw)) return true;
-                    if ("false".equals(raw)) return false;
-                    return defaultValue;
-                })
-                .orElse(defaultValue);
+        String raw = loadSettingsSnapshot().get(key);
+        if (raw == null) return defaultValue;
+        String normalized = raw.trim().toLowerCase();
+        if ("true".equals(normalized)) return true;
+        if ("false".equals(normalized)) return false;
+        return defaultValue;
     }
 }

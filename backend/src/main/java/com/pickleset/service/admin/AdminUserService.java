@@ -8,6 +8,7 @@ import com.pickleset.repository.ClubAdminRepository;
 import com.pickleset.repository.ClubRepository;
 import com.pickleset.repository.UserRepository;
 import com.pickleset.security.ClubAuthorizationService;
+import com.pickleset.security.UserAuthCache;
 import com.pickleset.web.admin.AdminDtos.*;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.data.domain.Page;
@@ -34,15 +35,17 @@ public class AdminUserService {
     private final ClubRepository clubRepository;
     private final ClubAuthorizationService authService;
     private final AdminAuditService auditService;
+    private final UserAuthCache userAuthCache;
 
     public AdminUserService(UserRepository userRepository, ClubAdminRepository clubAdminRepository,
                             ClubRepository clubRepository, ClubAuthorizationService authService,
-                            AdminAuditService auditService) {
+                            AdminAuditService auditService, UserAuthCache userAuthCache) {
         this.userRepository = userRepository;
         this.clubAdminRepository = clubAdminRepository;
         this.clubRepository = clubRepository;
         this.authService = authService;
         this.auditService = auditService;
+        this.userAuthCache = userAuthCache;
     }
 
     @Transactional(readOnly = true)
@@ -129,6 +132,7 @@ public class AdminUserService {
             target.setSuspendedAt(null);
         }
         target = userRepository.save(target);
+        userAuthCache.evict(target.getId());
 
         Map<String, Object> after = Map.of(
                 "status", target.getStatus().name(),
@@ -200,6 +204,7 @@ public class AdminUserService {
             target.setTokenVersion(target.getTokenVersion() + 1);
         }
         target = userRepository.save(target);
+        userAuthCache.evict(target.getId());
 
         Map<String, Object> after = Map.of(
                 "systemRole", target.getSystemRole().name(),
@@ -221,6 +226,7 @@ public class AdminUserService {
         int prevVersion = target.getTokenVersion();
         target.setTokenVersion(prevVersion + 1);
         userRepository.save(target);
+        userAuthCache.evict(target.getId());
 
         auditService.logAction(
                 "USER_FORCE_LOGOUT",

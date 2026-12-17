@@ -1,8 +1,6 @@
 package com.pickleset.security;
 
 import com.pickleset.domain.Enums;
-import com.pickleset.domain.User;
-import com.pickleset.repository.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,28 +19,31 @@ import java.util.Optional;
 
 /**
  * Servlet filter that authenticates incoming HTTP requests via {@code Authorization: Bearer <jwt>}.
- * Verifies cryptographic signature, expiry, and live database state on every request:
+ * Verifies cryptographic signature, expiry, and live user auth state (backed by short-TTL
+ * {@link UserAuthCache} with instant eviction on password/status/role updates):
  * <ol>
  *   <li>{@code user.tokenVersion == token.tv} (instant revocation on logout, password change, or role demotion)</li>
  *   <li>{@code user.status == ACTIVE} (instant 403 block for suspended accounts)</li>
- *   <li>Authoritative {@code ROLE_<SYSTEM_ROLE>} loaded directly from the database (never trusted from JWT claims)</li>
+ *   <li>Authoritative {@code ROLE_<SYSTEM_ROLE>} loaded from database/cache (never trusted from JWT claims)</li>
  * </ol>
  */
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
-    private final UserRepository userRepository;
+    private final UserAuthCache userAuthCache;
 
-    public JwtAuthFilter(JwtService jwtService, UserRepository userRepository) {
+    public JwtAuthFilter(JwtService jwtService, UserAuthCache userAuthCache) {
         this.jwtService = jwtService;
-        this.userRepository = userRepository;
+        this.userAuthCache = userAuthCache;
     }
 
-    // Skip JWT validation on public auth endpoints so stale/expired client tokens don't interfere
+    // Skip JWT validation on public auth/health endpoints so stale/expired client tokens don't interfere
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getServletPath();
-        return "/api/auth/login".equals(path) || "/api/auth/register".equals(path);
+        return "/api/auth/login".equals(path)
+                || "/api/auth/register".equals(path)
+                || "/api/public/health".equals(path);
     }
 
     @Override
@@ -53,13 +54,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             String token = header.substring(7);
             try {
                 JwtService.AuthPrincipal tokenPrincipal = jwtService.parseToken(token);
-                Optional<User> optUser = userRepository.findById(tokenPrincipal.userId());
+                Optional<UserAuthCache.CachedUserAuth> optUser = userAuthCache.findByUserId(tokenPrincipal.userId());
 
-                if (optUser.isEmpty() || optUser.get().getTokenVersion() != tokenPrincipal.tokenVersion()) {
+                if (optUser.isEmpty() || optUser.get().tokenVersion() != tokenPrincipal.tokenVersion()) {
                     SecurityContextHolder.clearContext();
                 } else {
-                    User user = optUser.get();
-                    if (user.getStatus() != Enums.UserStatus.ACTIVE) {
+                    UserAuthCache.CachedUserAuth user = optUser.get();
+                    if (user.status() != Enums.UserStatus.ACTIVE) {
                         SecurityContextHolder.clearContext();
                         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -70,11 +71,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                         return;
                     }
 
-                    Enums.SystemRole role = user.getSystemRole() != null
-                            ? user.getSystemRole()
+                    Enums.SystemRole role = user.systemRole() != null
+                            ? user.systemRole()
                             : Enums.SystemRole.USER;
                     JwtService.AuthPrincipal dbPrincipal = new JwtService.AuthPrincipal(
-                            user.getId(), user.getEmail(), user.getTokenVersion(), role
+                            user.userId(), user.email(), user.tokenVersion(), role
                     );
                     var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
                     var auth = new UsernamePasswordAuthenticationToken(dbPrincipal, null, authorities);

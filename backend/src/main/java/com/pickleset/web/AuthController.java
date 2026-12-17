@@ -6,6 +6,7 @@ import com.pickleset.repository.UserRepository;
 import com.pickleset.security.AuthRateLimiter;
 import com.pickleset.security.ClubAuthorizationService;
 import com.pickleset.security.JwtService;
+import com.pickleset.security.UserAuthCache;
 import com.pickleset.service.admin.SystemSettingService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -35,16 +36,19 @@ public class AuthController {
     private final ClubAuthorizationService authService;
     private final AuthRateLimiter rateLimiter;
     private final SystemSettingService systemSettingService;
+    private final UserAuthCache userAuthCache;
 
     public AuthController(UserRepository userRepository, PasswordEncoder passwordEncoder,
                           JwtService jwtService, ClubAuthorizationService authService,
-                          AuthRateLimiter rateLimiter, SystemSettingService systemSettingService) {
+                          AuthRateLimiter rateLimiter, SystemSettingService systemSettingService,
+                          UserAuthCache userAuthCache) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.authService = authService;
         this.rateLimiter = rateLimiter;
         this.systemSettingService = systemSettingService;
+        this.userAuthCache = userAuthCache;
     }
 
     /** Strict whitelist DTO preventing Mass Assignment of systemRole, status, maxClubs, or planTier. */
@@ -157,6 +161,7 @@ public class AuthController {
         user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
         user.setTokenVersion(user.getTokenVersion() + 1);
         user = userRepository.save(user);
+        userAuthCache.evict(user.getId());
         String newToken = jwtService.generateToken(user.getId(), user.getEmail(), user.getTokenVersion());
         return ResponseEntity.ok(toResponse(newToken, user));
     }

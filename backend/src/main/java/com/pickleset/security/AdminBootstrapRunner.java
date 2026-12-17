@@ -20,12 +20,15 @@ public class AdminBootstrapRunner implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(AdminBootstrapRunner.class);
 
     private final UserRepository userRepository;
+    private final UserAuthCache userAuthCache;
     private final String bootstrapEmails;
 
     public AdminBootstrapRunner(
             UserRepository userRepository,
+            UserAuthCache userAuthCache,
             @Value("${pickleset.admin.bootstrap-emails:}") String bootstrapEmails) {
         this.userRepository = userRepository;
+        this.userAuthCache = userAuthCache;
         this.bootstrapEmails = bootstrapEmails;
     }
 
@@ -44,6 +47,7 @@ public class AdminBootstrapRunner implements ApplicationRunner {
                 if (user.getSystemRole() != Enums.SystemRole.SUPER_ADMIN) {
                     user.setSystemRole(Enums.SystemRole.SUPER_ADMIN);
                     userRepository.save(user);
+                    userAuthCache.evict(user.getId());
                     log.info("[AdminBootstrap] Promoted '{}' (id={}) to SUPER_ADMIN", user.getEmail(), user.getId());
                 } else {
                     log.info("[AdminBootstrap] Verified '{}' (id={}) is already SUPER_ADMIN", user.getEmail(), user.getId());
