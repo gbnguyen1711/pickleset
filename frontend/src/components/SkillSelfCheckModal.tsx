@@ -282,33 +282,33 @@ export function SkillRadarEvaluator({
           </svg>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {evalMode === 'REC' ? (
-            <div className="p-3.5 rounded-xl bg-card border border-subtle border-l-[3px] border-l-accent">
+            <div>
               <p className="text-[11px] uppercase tracking-wider text-secondary">
                 Trình Phong trào gợi ý
               </p>
-              <p className="text-3xl font-semibold text-accent tabular-nums mt-0.5">
+              <p className="text-4xl font-semibold text-accent tabular-nums mt-0.5 leading-none">
                 {profile.recRating.toFixed(2)}
               </p>
             </div>
           ) : (
-            <div className="p-3.5 rounded-xl bg-card border border-subtle border-l-[3px] border-l-status-playing">
+            <div>
               <p className="text-[11px] uppercase tracking-wider text-secondary">
                 Khung DUPR ước lượng*
               </p>
-              <p className="text-2xl font-semibold text-status-playing tabular-nums mt-0.5">
+              <p className="text-3xl font-semibold text-status-playing tabular-nums mt-0.5 leading-none">
                 ~{profile.duprMin.toFixed(2)} – {profile.duprMax.toFixed(2)}
               </p>
-              <p className="text-xs text-secondary tabular-nums mt-0.5">
+              <p className="text-xs text-secondary tabular-nums mt-1.5">
                 Tương đương Phong trào: {profile.recRating.toFixed(2)}
               </p>
             </div>
           )}
 
-          <div className="p-3 rounded-xl bg-card border border-subtle">
-            <p className="text-xs font-semibold text-primary">{profile.playstyleTitle}</p>
-            <p className="text-xs text-secondary mt-0.5">{profile.playstyleSubtitle}</p>
+          <div className="pt-2.5 border-t border-subtle">
+            <p className="text-sm font-semibold text-primary">{profile.playstyleTitle}</p>
+            <p className="text-xs text-secondary mt-0.5 leading-relaxed">{profile.playstyleSubtitle}</p>
           </div>
         </div>
       </div>

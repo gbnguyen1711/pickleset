@@ -61,60 +61,52 @@ export function downloadSkillCardPng(data: SkillCardExportData) {
   ctx.font = '600 54px "Be Vietnam Pro", sans-serif';
   ctx.fillText(data.playerName || 'Tay vợt Pickleball', 72, 158);
 
-  ctx.fillStyle = p.bgCard;
-  roundRect(ctx, 72, 192, 936, 94, 18);
-  ctx.fill();
+  // Playstyle title & subtitle directly on canvas (no boxy card background)
+  ctx.fillStyle = p.textPrimary;
+  ctx.font = '600 28px "Be Vietnam Pro", sans-serif';
+  ctx.fillText(data.playstyleTitle, 72, 222);
+  ctx.fillStyle = p.textSecondary;
+  ctx.font = '400 22px "Be Vietnam Pro", sans-serif';
+  ctx.fillText(data.playstyleSubtitle, 72, 258);
+
+  // Subtle hairline divider between profile & rating
   ctx.strokeStyle = p.border;
   ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(72, 294);
+  ctx.lineTo(1008, 294);
   ctx.stroke();
 
-  ctx.fillStyle = p.textPrimary;
-  ctx.font = '600 25px "Be Vietnam Pro", sans-serif';
-  ctx.fillText(data.playstyleTitle, 100, 232);
-  ctx.fillStyle = p.textSecondary;
-  ctx.font = '400 20px "Be Vietnam Pro", sans-serif';
-  ctx.fillText(data.playstyleSubtitle, 100, 266);
-
   if (data.mode === 'REC') {
-    ctx.fillStyle = p.bgCard;
-    roundRect(ctx, 72, 314, 936, 174, 22);
-    ctx.fill();
-    ctx.strokeStyle = p.border;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
     ctx.fillStyle = p.textSecondary;
     ctx.font = '500 22px "Be Vietnam Pro", sans-serif';
-    ctx.fillText('TRÌNH PHONG TRÀO', 108, 366);
+    ctx.fillText('TRÌNH PHONG TRÀO', 72, 354);
     ctx.fillStyle = p.accent;
-    ctx.font = '600 78px "Be Vietnam Pro", sans-serif';
-    ctx.fillText(data.recRating.toFixed(2), 108, 456);
+    ctx.font = '600 92px "Be Vietnam Pro", sans-serif';
+    ctx.fillText(data.recRating.toFixed(2), 72, 456);
   } else {
-    ctx.fillStyle = p.bgCard;
-    roundRect(ctx, 72, 314, 450, 174, 22);
-    ctx.fill();
-    ctx.strokeStyle = p.border;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
     ctx.fillStyle = p.textSecondary;
     ctx.font = '500 22px "Be Vietnam Pro", sans-serif';
-    ctx.fillText('DUPR ƯỚC LƯỢNG', 108, 366);
+    ctx.fillText('DUPR ƯỚC LƯỢNG', 72, 354);
     ctx.fillStyle = p.playing;
-    ctx.font = '600 54px "Be Vietnam Pro", sans-serif';
-    ctx.fillText(`~${data.duprMin.toFixed(2)} - ${data.duprMax.toFixed(2)}`, 108, 450);
+    ctx.font = '600 62px "Be Vietnam Pro", sans-serif';
+    ctx.fillText(`~${data.duprMin.toFixed(2)} - ${data.duprMax.toFixed(2)}`, 72, 444);
 
-    ctx.fillStyle = p.bgCard;
-    roundRect(ctx, 558, 314, 450, 174, 22);
-    ctx.fill();
-    ctx.strokeStyle = p.border;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
     ctx.fillStyle = p.textSecondary;
     ctx.font = '500 22px "Be Vietnam Pro", sans-serif';
-    ctx.fillText('TRÌNH PHONG TRÀO', 594, 366);
+    ctx.fillText('TRÌNH PHONG TRÀO', 580, 354);
     ctx.fillStyle = p.accent;
-    ctx.font = '600 70px "Be Vietnam Pro", sans-serif';
-    ctx.fillText(data.recRating.toFixed(2), 594, 454);
+    ctx.font = '600 76px "Be Vietnam Pro", sans-serif';
+    ctx.fillText(data.recRating.toFixed(2), 580, 446);
   }
+
+  // Subtle hairline divider above radar chart
+  ctx.strokeStyle = p.border;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(72, 502);
+  ctx.lineTo(1008, 502);
+  ctx.stroke();
 
   const cx = 290;
   const cy = 805;
