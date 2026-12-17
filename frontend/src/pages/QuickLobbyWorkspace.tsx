@@ -17,6 +17,7 @@ import {
   HalfMoon,
   Label,
   LogIn,
+  Minus,
   Plus,
   SunLight,
   Trash,
@@ -97,6 +98,8 @@ export function QuickLobbyWorkspace({
   const [mode, setMode] = useState<SessionMode>('OPEN_PLAY');
   const [rotationMode, setRotationMode] = useState<CourtRotationMode>('SHARED_POOL');
   const [durationHours, setDurationHours] = useState(3);
+  const [durationInput, setDurationInput] = useState('3');
+  const [ratingDrafts, setRatingDrafts] = useState<Record<number, string>>({});
   const [balancedRatio, setBalancedRatio] = useState(70);
   const [courtNames, setCourtNames] = useState<string[]>(['Sân 1', 'Sân 2']);
   const [players, setPlayers] = useState<QuickPlayerDraft[]>(DEFAULT_PLAYERS);
@@ -123,6 +126,63 @@ export function QuickLobbyWorkspace({
       setUndoStack((prev) => [...prev.slice(-9), localSession]);
     }
     setLocalSession(next);
+  }
+
+  function stepDuration(nextHours: number) {
+    const clamped = Math.max(0.5, Math.min(10, Math.round(nextHours * 2) / 2));
+    setDurationHours(clamped);
+    setDurationInput(String(clamped));
+  }
+
+  function handleDurationTextChange(raw: string) {
+    const cleaned = raw.replace(',', '.');
+    if (!/^\d*\.?\d*$/.test(cleaned)) return;
+    setDurationInput(raw);
+    const parsed = parseFloat(cleaned);
+    if (!Number.isNaN(parsed) && parsed >= 0.5 && parsed <= 10) {
+      setDurationHours(parsed);
+    }
+  }
+
+  function handleDurationBlur() {
+    const parsed = parseFloat(durationInput.replace(',', '.'));
+    if (Number.isNaN(parsed) || parsed < 0.5) {
+      setDurationInput(String(durationHours));
+      return;
+    }
+    const clamped = Math.max(0.5, Math.min(10, Math.round(parsed * 10) / 10));
+    setDurationHours(clamped);
+    setDurationInput(String(clamped));
+  }
+
+  function handlePlayerRatingInput(playerId: number, raw: string) {
+    const cleaned = raw.replace(',', '.');
+    if (!/^\d*\.?\d*$/.test(cleaned)) return;
+    setRatingDrafts((prev) => ({ ...prev, [playerId]: raw }));
+    const parsed = parseFloat(cleaned);
+    if (!Number.isNaN(parsed) && parsed >= 1.0 && parsed <= 8.0) {
+      setPlayers((prev) =>
+        prev.map((item) => (item.id === playerId ? { ...item, recRating: parsed } : item))
+      );
+    }
+  }
+
+  function handlePlayerRatingBlur(playerId: number) {
+    const raw = ratingDrafts[playerId];
+    if (raw !== undefined) {
+      const parsed = parseFloat(raw.replace(',', '.'));
+      if (!Number.isNaN(parsed)) {
+        const clamped = Math.max(1.5, Math.min(6.5, Math.round(parsed * 100) / 100));
+        setPlayers((prev) =>
+          prev.map((item) => (item.id === playerId ? { ...item, recRating: clamped } : item))
+        );
+      }
+      setRatingDrafts((prev) => {
+        const next = { ...prev };
+        delete next[playerId];
+        return next;
+      });
+    }
   }
 
   const maxCourts = 4;
@@ -472,21 +532,11 @@ export function QuickLobbyWorkspace({
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <input
-                        type="number"
+                        type="text"
                         inputMode="decimal"
-                        step="0.05"
-                        min="1.5"
-                        max="6.5"
-                        value={p.recRating}
-                        onChange={(e) =>
-                          setPlayers(
-                            players.map((item) =>
-                              item.id === p.id
-                                ? { ...item, recRating: parseFloat(e.target.value) || 3.0 }
-                                : item
-                            )
-                          )
-                        }
+                        value={ratingDrafts[p.id] ?? String(p.recRating)}
+                        onChange={(e) => handlePlayerRatingInput(p.id, e.target.value)}
+                        onBlur={() => handlePlayerRatingBlur(p.id)}
                         aria-label={`Trình ${p.name}`}
                         className="w-20 min-h-[42px] px-2 rounded-xl border border-subtle bg-main text-sm font-medium tabular-nums text-center"
                       />
@@ -621,15 +671,35 @@ export function QuickLobbyWorkspace({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium mb-1.5">Thời lượng chơi (giờ)</label>
-                  <input
-                    type="number"
-                    min={0.5}
-                    max={10}
-                    step={0.5}
-                    value={durationHours}
-                    onChange={(e) => setDurationHours(parseFloat(e.target.value) || 2)}
-                    className="ps-input w-full !min-h-[46px] text-base tabular-nums"
-                  />
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => stepDuration(durationHours - 0.5)}
+                      disabled={durationHours <= 0.5}
+                      aria-label="Giảm 0.5 giờ"
+                      className="ps-btn-secondary !min-h-[46px] !min-w-[46px] !px-0 flex items-center justify-center shrink-0"
+                    >
+                      <Minus className="w-4 h-4" />
+                    </button>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={durationInput}
+                      onChange={(e) => handleDurationTextChange(e.target.value)}
+                      onBlur={handleDurationBlur}
+                      aria-label="Thời lượng chơi tính theo giờ"
+                      className="ps-input w-full !min-h-[46px] text-base text-center font-medium tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => stepDuration(durationHours + 0.5)}
+                      disabled={durationHours >= 10}
+                      aria-label="Tăng 0.5 giờ"
+                      className="ps-btn-secondary !min-h-[46px] !min-w-[46px] !px-0 flex items-center justify-center shrink-0"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-1.5">
@@ -738,16 +808,35 @@ export function QuickLobbyWorkspace({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-secondary mb-1">Số giờ</label>
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      min={0.5}
-                      max={10}
-                      step={0.5}
-                      value={durationHours}
-                      onChange={(e) => setDurationHours(parseFloat(e.target.value) || 2)}
-                      className="ps-input w-full tabular-nums"
-                    />
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => stepDuration(durationHours - 0.5)}
+                        disabled={durationHours <= 0.5}
+                        aria-label="Giảm 0.5 giờ"
+                        className="ps-btn-secondary !min-h-[46px] !min-w-[44px] !px-0 flex items-center justify-center shrink-0"
+                      >
+                        <Minus className="w-4 h-4" />
+                      </button>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={durationInput}
+                        onChange={(e) => handleDurationTextChange(e.target.value)}
+                        onBlur={handleDurationBlur}
+                        aria-label="Số giờ chơi"
+                        className="ps-input w-full text-center font-medium tabular-nums"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => stepDuration(durationHours + 0.5)}
+                        disabled={durationHours >= 10}
+                        aria-label="Tăng 0.5 giờ"
+                        className="ps-btn-secondary !min-h-[46px] !min-w-[44px] !px-0 flex items-center justify-center shrink-0"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-secondary mb-1">Hình thức</label>
@@ -813,21 +902,11 @@ export function QuickLobbyWorkspace({
                       <span className="text-sm font-medium truncate flex-1">{p.name}</span>
                       <div className="flex items-center gap-1.5">
                         <input
-                          type="number"
+                          type="text"
                           inputMode="decimal"
-                          step="0.05"
-                          min="1.5"
-                          max="6.5"
-                          value={p.recRating}
-                          onChange={(e) =>
-                            setPlayers(
-                              players.map((item) =>
-                                item.id === p.id
-                                  ? { ...item, recRating: parseFloat(e.target.value) || 3.0 }
-                                  : item
-                              )
-                            )
-                          }
+                          value={ratingDrafts[p.id] ?? String(p.recRating)}
+                          onChange={(e) => handlePlayerRatingInput(p.id, e.target.value)}
+                          onBlur={() => handlePlayerRatingBlur(p.id)}
                           aria-label={`Trình ${p.name}`}
                           className="w-20 min-h-[40px] px-2 rounded-xl border border-subtle bg-main text-xs font-medium tabular-nums text-center"
                         />

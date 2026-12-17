@@ -5,7 +5,7 @@
  * then creates the session and immediately triggers initial match generation.
  */
 import { useState } from 'react';
-import { Check, Community, ControlSlider, Label, Plus, WarningTriangle, Xmark } from 'iconoir-react';
+import { Check, Community, ControlSlider, Label, Minus, Plus, WarningTriangle, Xmark } from 'iconoir-react';
 import { api } from '../api';
 import {
   formatRating,
@@ -51,6 +51,7 @@ export function SessionBuilderPage({
   const [mode, setMode] = useState<SessionMode>('CLUB');
   const [rotationMode, setRotationMode] = useState<CourtRotationMode>('SHARED_POOL');
   const [durationHours, setDurationHours] = useState(3);
+  const [durationInput, setDurationInput] = useState('3');
   const [targetScore, setTargetScore] = useState<11 | 15>(11);
   const [balancedRatio, setBalancedRatio] = useState(70);
   const [courtNames, setCourtNames] = useState<string[]>(['Sân 1', 'Sân 2']);
@@ -132,10 +133,40 @@ export function SessionBuilderPage({
   }
 
   function handleDurationChange(nextHours: number) {
+    const clamped = Math.max(0.5, Math.min(10, Math.round(nextHours * 2) / 2));
     const prevEnd = addHoursToHHMM(startTimeStr, durationHours);
-    const nextEnd = addHoursToHHMM(startTimeStr, nextHours);
+    const nextEnd = addHoursToHHMM(startTimeStr, clamped);
     setCourtCloseTimes((prev) => prev.map((t) => (t === prevEnd ? nextEnd : t)));
-    setDurationHours(nextHours);
+    setDurationHours(clamped);
+    setDurationInput(String(clamped));
+  }
+
+  function handleDurationTextChange(raw: string) {
+    // Allow clearing or typing decimal comma/dot freely on mobile before clamping on blur
+    const cleaned = raw.replace(',', '.');
+    if (!/^\d*\.?\d*$/.test(cleaned)) return;
+    setDurationInput(raw);
+    const parsed = parseFloat(cleaned);
+    if (!Number.isNaN(parsed) && parsed >= 0.5 && parsed <= 10) {
+      const prevEnd = addHoursToHHMM(startTimeStr, durationHours);
+      const nextEnd = addHoursToHHMM(startTimeStr, parsed);
+      setCourtCloseTimes((prev) => prev.map((t) => (t === prevEnd ? nextEnd : t)));
+      setDurationHours(parsed);
+    }
+  }
+
+  function handleDurationBlur() {
+    const parsed = parseFloat(durationInput.replace(',', '.'));
+    if (Number.isNaN(parsed) || parsed < 0.5) {
+      setDurationInput(String(durationHours));
+      return;
+    }
+    const clamped = Math.max(0.5, Math.min(10, Math.round(parsed * 10) / 10));
+    const prevEnd = addHoursToHHMM(startTimeStr, durationHours);
+    const nextEnd = addHoursToHHMM(startTimeStr, clamped);
+    setCourtCloseTimes((prev) => prev.map((t) => (t === prevEnd ? nextEnd : t)));
+    setDurationHours(clamped);
+    setDurationInput(String(clamped));
   }
 
   function handleCourtOpenTimeChange(idx: number, nextOpen: string) {
@@ -389,16 +420,35 @@ export function SessionBuilderPage({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
             <label className="block text-sm font-medium mb-1">Thời lượng (giờ)</label>
-            <input
-              type="number"
-              inputMode="decimal"
-              min={0.5}
-              max={10}
-              step={0.5}
-              value={durationHours}
-              onChange={(e) => handleDurationChange(parseFloat(e.target.value) || 2)}
-              className="ps-input w-full tabular-nums"
-            />
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleDurationChange(durationHours - 0.5)}
+                disabled={durationHours <= 0.5}
+                aria-label="Giảm 0.5 giờ"
+                className="ps-btn-secondary !min-h-[46px] !min-w-[46px] !px-0 flex items-center justify-center shrink-0"
+              >
+                <Minus className="w-4 h-4" />
+              </button>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={durationInput}
+                onChange={(e) => handleDurationTextChange(e.target.value)}
+                onBlur={handleDurationBlur}
+                aria-label="Thời lượng chơi tính theo giờ"
+                className="ps-input w-full text-center font-medium tabular-nums"
+              />
+              <button
+                type="button"
+                onClick={() => handleDurationChange(durationHours + 0.5)}
+                disabled={durationHours >= 10}
+                aria-label="Tăng 0.5 giờ"
+                className="ps-btn-secondary !min-h-[46px] !min-w-[46px] !px-0 flex items-center justify-center shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            </div>
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">
