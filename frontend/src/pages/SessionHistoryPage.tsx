@@ -4,7 +4,7 @@
  * into `SessionLivePage`, and multi-select batch deletion (plus Host-only "Delete All").
  */
 import { useState } from 'react';
-import { CheckCircle, Clock, Download, NavArrowDown, Play, Trash, Trophy, Xmark } from 'iconoir-react';
+import { CheckCircle, Clock, Download, NavArrowDown, Play, Trash, Xmark } from 'iconoir-react';
 import { api } from '../api';
 import { downloadSessionSummaryPng } from '../lib/canvasExport';
 import { formatSessionDateTime, type SessionDetail, type SessionSummary } from '../types';
@@ -329,10 +329,9 @@ export function SessionHistoryPage({
                             .map((mvp) => (
                               <span
                                 key={mvp.playerId}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-status-playing-bg text-status-playing font-medium"
+                                className="px-2.5 py-1 rounded-lg bg-status-playing-bg text-status-playing font-medium"
                               >
-                                <Trophy className="w-3.5 h-3.5" />
-                                <span>MVP: {mvp.name}</span>
+                                MVP: {mvp.name}
                               </span>
                             ))}
                         </div>

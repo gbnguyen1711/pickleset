@@ -6,7 +6,7 @@
  */
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ControlSlider, Download, Xmark } from 'iconoir-react';
+import { Check, Download, Xmark } from 'iconoir-react';
 import { downloadSkillCardPng } from '../lib/canvasExport';
 
 interface EvaluatorProps {
@@ -180,16 +180,10 @@ export function SkillRadarEvaluator({
     <div className={embedded ? 'ps-card p-5 sm:p-6 space-y-5' : ''}>
       <div className="flex items-start justify-between gap-2">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-accent-soft border border-accent-border text-accent text-[11px] font-medium mb-1.5">
-            <ControlSlider className="w-3.5 h-3.5" />
-            <span>
-              {evalMode === 'REC' ? 'Đo trình Phong trào (Thang 5)' : 'Đo DUPR ước lượng (Thang 10)'}
-            </span>
-          </div>
           <h3 className="text-base sm:text-lg font-semibold">
             Bạn thực sự mấy chấm trên sân Pickleball?
           </h3>
-          <p className="text-xs text-secondary mt-0.5">
+          <p className="text-xs text-secondary mt-1">
             {evalMode === 'REC'
               ? 'Chấm 5 kỹ thuật theo thang 5 để xác định trình Phong trào chuẩn'
               : 'Chấm 5 kỹ thuật theo thang 10 để ước lượng khung điểm DUPR'}

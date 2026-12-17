@@ -1,11 +1,9 @@
 import {
   ArrowRight,
   Clock,
-  Community,
   ControlSlider,
   Flash,
   Group,
-  Play,
   Plus,
 } from 'iconoir-react';
 import {
@@ -58,21 +56,16 @@ export function ClubLobbyHub({
       {selectedClub ? (
         liveSession ? (
           <div className="ps-card p-5 border-l-[3px] border-l-status-playing space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 space-y-1">
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-status-playing-bg text-status-playing text-[11px] font-medium">
-                  <span className="w-1.5 h-1.5 rounded-full bg-status-playing animate-live-dot" />
-                  <span>Đang đánh trực tiếp</span>
-                </div>
-                <h2 className="text-base sm:text-lg font-semibold truncate">{liveSession.title}</h2>
-                <p className="text-xs text-secondary tabular-nums">
-                  {formatSessionDateTime(liveSession.scheduledStartAt ?? liveSession.createdAt)} ·{' '}
-                  {liveSession.mode === 'OPEN_PLAY' ? 'Xé vé' : 'Sân CLB'}
-                </p>
+            <div className="min-w-0 space-y-1">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-status-playing-bg text-status-playing text-[11px] font-medium">
+                <span className="w-1.5 h-1.5 rounded-full bg-status-playing animate-live-dot" />
+                <span>Đang đánh trực tiếp</span>
               </div>
-              <div className="w-11 h-11 rounded-2xl bg-status-playing-bg text-status-playing flex items-center justify-center shrink-0">
-                <Play className="w-5 h-5" />
-              </div>
+              <h2 className="text-base sm:text-lg font-semibold truncate">{liveSession.title}</h2>
+              <p className="text-xs text-secondary tabular-nums">
+                {formatSessionDateTime(liveSession.scheduledStartAt ?? liveSession.createdAt)} ·{' '}
+                {liveSession.mode === 'OPEN_PLAY' ? 'Xé vé' : 'Sân CLB'}
+              </p>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2">
@@ -96,21 +89,15 @@ export function ClubLobbyHub({
           </div>
         ) : draftSession ? (
           <div className="ps-card p-5 border-l-[3px] border-l-status-queue space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 space-y-1">
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-status-queue-bg text-status-queue text-[11px] font-medium">
-                  <Clock className="w-3 h-3" />
-                  <span>Chưa bắt đầu</span>
-                </div>
-                <h2 className="text-base sm:text-lg font-semibold truncate">{draftSession.title}</h2>
-                <p className="text-xs text-secondary tabular-nums">
-                  Lịch đánh: {formatSessionDateTime(draftSession.scheduledStartAt ?? draftSession.createdAt)} ·{' '}
-                  {draftSession.mode === 'OPEN_PLAY' ? 'Xé vé' : 'Sân CLB'}
-                </p>
-              </div>
-              <div className="w-11 h-11 rounded-2xl bg-status-queue-bg text-status-queue flex items-center justify-center shrink-0">
-                <Clock className="w-5 h-5" />
-              </div>
+            <div className="min-w-0 space-y-1">
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-status-queue-bg text-status-queue text-[11px] font-medium">
+                Chưa bắt đầu
+              </span>
+              <h2 className="text-base sm:text-lg font-semibold truncate">{draftSession.title}</h2>
+              <p className="text-xs text-secondary tabular-nums">
+                Lịch đánh: {formatSessionDateTime(draftSession.scheduledStartAt ?? draftSession.createdAt)} ·{' '}
+                {draftSession.mode === 'OPEN_PLAY' ? 'Xé vé' : 'Sân CLB'}
+              </p>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2">
@@ -134,19 +121,14 @@ export function ClubLobbyHub({
           </div>
         ) : (
           <div className="ps-card p-5 border-l-[3px] border-l-accent space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 space-y-1">
-                <p className="text-xs font-medium text-accent">Sân CLB</p>
-                <h2 className="text-base sm:text-lg font-semibold">
-                  Điều phối sân CLB
-                </h2>
-                <p className="text-xs text-secondary">
-                  Tạo buổi, điểm danh và xếp kèo 70/30
-                </p>
-              </div>
-              <div className="w-11 h-11 rounded-2xl bg-accent-soft border border-accent-border text-accent flex items-center justify-center shrink-0">
-                <Play className="w-5 h-5" />
-              </div>
+            <div className="min-w-0 space-y-1">
+              <p className="text-xs font-medium text-accent">Sân CLB</p>
+              <h2 className="text-base sm:text-lg font-semibold">
+                Điều phối sân CLB
+              </h2>
+              <p className="text-xs text-secondary">
+                Tạo buổi, điểm danh và xếp kèo 70/30
+              </p>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2">
@@ -183,9 +165,7 @@ export function ClubLobbyHub({
               Quản lý thành viên, lịch sử và link xem sân
             </p>
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-accent text-accent-ink flex items-center justify-center shrink-0">
-            <Community className="w-5 h-5" />
-          </div>
+          <ArrowRight className="w-5 h-5 text-accent shrink-0" />
         </button>
       )}
 
@@ -194,11 +174,9 @@ export function ClubLobbyHub({
         <button
           type="button"
           onClick={() => onNavigate('roster')}
-          className="ps-card p-4 sm:p-5 text-left space-y-3 hover:border-strong active:scale-[0.98] transition flex flex-col justify-between min-h-[132px]"
+          className="ps-card p-4 sm:p-5 text-left space-y-3 hover:border-strong active:scale-[0.98] transition flex flex-col justify-between min-h-[124px]"
         >
-          <div className="w-11 h-11 rounded-2xl bg-accent-soft border border-accent-border text-accent flex items-center justify-center">
-            <Group className="w-5 h-5" />
-          </div>
+          <Group className="w-5 h-5 text-accent" />
           <div>
             <p className="text-sm sm:text-base font-semibold">Thành viên</p>
             <p className="text-xs text-secondary tabular-nums mt-0.5">
@@ -210,11 +188,9 @@ export function ClubLobbyHub({
         <button
           type="button"
           onClick={() => onNavigate('history')}
-          className="ps-card p-4 sm:p-5 text-left space-y-3 hover:border-strong active:scale-[0.98] transition flex flex-col justify-between min-h-[132px]"
+          className="ps-card p-4 sm:p-5 text-left space-y-3 hover:border-strong active:scale-[0.98] transition flex flex-col justify-between min-h-[124px]"
         >
-          <div className="w-11 h-11 rounded-2xl bg-elevated border border-subtle text-primary flex items-center justify-center">
-            <Clock className="w-5 h-5" />
-          </div>
+          <Clock className="w-5 h-5 text-primary" />
           <div>
             <p className="text-sm sm:text-base font-semibold">Lịch sử đấu</p>
             <p className="text-xs text-secondary tabular-nums mt-0.5">
@@ -226,11 +202,9 @@ export function ClubLobbyHub({
         <button
           type="button"
           onClick={() => onNavigate('quick')}
-          className="ps-card p-4 sm:p-5 text-left space-y-3 hover:border-strong active:scale-[0.98] transition flex flex-col justify-between min-h-[132px]"
+          className="ps-card p-4 sm:p-5 text-left space-y-3 hover:border-strong active:scale-[0.98] transition flex flex-col justify-between min-h-[124px]"
         >
-          <div className="w-11 h-11 rounded-2xl bg-status-playing-bg text-status-playing flex items-center justify-center">
-            <Flash className="w-5 h-5" />
-          </div>
+          <Flash className="w-5 h-5 text-status-playing" />
           <div>
             <p className="text-sm sm:text-base font-semibold">Xếp sân lẻ</p>
             <p className="text-xs text-secondary mt-0.5">Xếp nhanh tối đa 4 sân</p>
@@ -240,11 +214,9 @@ export function ClubLobbyHub({
         <button
           type="button"
           onClick={() => onNavigate('quiz')}
-          className="ps-card p-4 sm:p-5 text-left space-y-3 hover:border-strong active:scale-[0.98] transition flex flex-col justify-between min-h-[132px]"
+          className="ps-card p-4 sm:p-5 text-left space-y-3 hover:border-strong active:scale-[0.98] transition flex flex-col justify-between min-h-[124px]"
         >
-          <div className="w-11 h-11 rounded-2xl bg-status-queue-bg text-status-queue flex items-center justify-center">
-            <ControlSlider className="w-5 h-5" />
-          </div>
+          <ControlSlider className="w-5 h-5 text-status-queue" />
           <div>
             <p className="text-sm sm:text-base font-semibold">Đo trình độ</p>
             <p className="text-xs text-secondary mt-0.5">Chấm 5 kỹ thuật</p>

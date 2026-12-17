@@ -28,7 +28,6 @@ import {
   ShareAndroid,
   StatsUpSquare,
   TriangleFlag,
-  Trophy,
   Undo,
   UserPlus,
   Xmark,
@@ -1146,12 +1145,9 @@ export function SessionLivePage({
             <div className="ps-card p-5 text-center space-y-3 border-l-[3px] border-l-status-queue">
               {!isStateless ? (
                 <>
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-status-queue-bg text-status-queue text-[11px] font-medium tabular-nums">
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>
-                      Chưa bắt đầu{startComp ? ` · ${startComp.label}` : ''}
-                    </span>
-                  </div>
+                  <span className="inline-block px-2.5 py-1 rounded-full bg-status-queue-bg text-status-queue text-[11px] font-medium tabular-nums">
+                    Chưa bắt đầu{startComp ? ` · ${startComp.label}` : ''}
+                  </span>
                   <p className="text-sm font-semibold">Điểm danh trước khi xếp sân</p>
                   <p className="text-xs text-secondary tabular-nums">
                     Đã có mặt{' '}
@@ -2124,9 +2120,8 @@ export function SessionLivePage({
                 <div className="px-3.5 sm:px-4 py-3 border-b border-subtle flex items-center justify-between gap-2">
                   <span className="text-sm font-semibold">Bảng số trận & Thành tích</span>
                   {lateCount > 0 ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-status-playing-bg border border-status-playing/30 text-status-playing text-[11px] font-semibold tabular-nums shrink-0">
-                      <Clock className="w-3 h-3" />
-                      <span>{lateCount} đến muộn</span>
+                    <span className="px-2 py-0.5 rounded-md bg-status-playing-bg border border-status-playing/30 text-status-playing text-[11px] font-semibold tabular-nums shrink-0">
+                      {lateCount} đến muộn
                     </span>
                   ) : (
                     <span className="text-xs text-secondary">Cân bằng thời lượng</span>
@@ -2164,8 +2159,8 @@ export function SessionLivePage({
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-medium text-sm truncate">{row.name}</span>
                         {row.mvp && (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-status-playing-bg text-status-playing text-[10px] font-semibold shrink-0">
-                            <Trophy className="w-3 h-3" /> MVP
+                          <span className="px-1.5 py-0.5 rounded-md bg-status-playing-bg text-status-playing text-[10px] font-semibold shrink-0">
+                            MVP
                           </span>
                         )}
                       </div>
@@ -2173,13 +2168,12 @@ export function SessionLivePage({
                       {(isLate || isLeftEarly) && (
                         <div className="flex items-center gap-1 flex-wrap">
                           {isLate && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-status-playing-bg border border-status-playing/35 text-status-playing text-[10px] font-semibold leading-none tabular-nums">
-                              <Clock className="w-2.5 h-2.5 shrink-0" />
-                              <span>{lateLabel}</span>
+                            <span className="px-1.5 py-0.5 rounded-md bg-status-playing-bg border border-status-playing/35 text-status-playing text-[10px] font-semibold leading-none tabular-nums">
+                              {lateLabel}
                             </span>
                           )}
                           {isLeftEarly && (
-                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-status-full-bg border border-subtle text-status-full text-[10px] font-medium leading-none">
+                            <span className="px-1.5 py-0.5 rounded-md bg-status-full-bg border border-subtle text-status-full text-[10px] font-medium leading-none">
                               Về sớm
                             </span>
                           )}

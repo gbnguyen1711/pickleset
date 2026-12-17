@@ -4,7 +4,7 @@
  * Expands into an inline form to create the user's first club without leaving the tab.
  */
 import { useState } from 'react';
-import { Community, Plus, Xmark } from 'iconoir-react';
+import { Plus, Xmark } from 'iconoir-react';
 
 interface Props {
   sectionName: string;
@@ -34,10 +34,6 @@ export function NoClubEmptyState({ sectionName, onCreateClub }: Props) {
   return (
     <div className="animate-stage-in min-h-[60vh] flex items-center justify-center">
       <div className="w-full max-w-md ps-card p-7 sm:p-8 text-center space-y-5">
-        <div className="w-14 h-14 rounded-2xl bg-accent-soft border border-accent-border text-accent flex items-center justify-center mx-auto">
-          <Community className="w-7 h-7" />
-        </div>
-
         <div className="space-y-1.5">
           <p className="text-xs font-medium uppercase tracking-wider text-accent">{sectionName}</p>
           <h2 className="text-xl font-semibold">Bắt đầu không gian CLB của riêng bạn</h2>

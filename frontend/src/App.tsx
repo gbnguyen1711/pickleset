@@ -8,7 +8,6 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
-  Community,
   HalfMoon,
   HomeSimple,
   Play,
@@ -334,9 +333,6 @@ function MainApp() {
           }}
           className="animate-stage-in w-full max-w-md mx-auto ps-card p-6 sm:p-7 space-y-5"
         >
-          <div className="w-12 h-12 rounded-2xl bg-accent-soft border border-accent-border text-accent flex items-center justify-center">
-            <Community className="w-6 h-6" />
-          </div>
           <div className="space-y-1">
             <h2 className="text-xl font-semibold">Tạo Câu Lạc Bộ của bạn</h2>
             <p className="text-sm text-secondary">

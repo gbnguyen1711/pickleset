@@ -12,7 +12,6 @@ import {
   Clock,
   Community,
   ControlSlider,
-  Flash,
   Group,
   HalfMoon,
   Label,
@@ -283,10 +282,6 @@ export function QuickLobbyWorkspace({
       {isGuestLobby && view === 'home' && !localSession && (
         <div className="animate-stage-in space-y-6 pt-2">
           <div className="ps-card p-6 sm:p-8 space-y-5">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent-soft border border-accent-border text-accent text-xs font-medium">
-              <Flash className="w-3.5 h-3.5" />
-              <span>Miễn phí · Dùng ngay không cần đăng nhập</span>
-            </div>
             <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight leading-snug">
               Ghép cặp đôi Pickleball cân kèo & đánh bền sức nhất
             </h1>
@@ -313,13 +308,13 @@ export function QuickLobbyWorkspace({
               <button
                 type="button"
                 onClick={() => setView('quiz')}
-                className="min-h-[76px] p-4 rounded-2xl border border-status-playing/40 bg-status-playing-bg text-primary hover:border-status-playing text-left flex items-center justify-between gap-3 active:scale-[0.98] transition"
+                className="min-h-[76px] p-4 rounded-2xl border border-subtle bg-elevated text-primary hover:border-strong text-left flex items-center justify-between gap-3 active:scale-[0.98] transition"
               >
                 <div>
                   <p className="text-base font-semibold">Bạn thực sự mấy chấm?</p>
                   <p className="text-xs text-secondary mt-0.5">Đo trình 5 kỹ thuật & DUPR ước lượng</p>
                 </div>
-                <ControlSlider className="w-5 h-5 text-status-playing shrink-0" />
+                <ArrowRight className="w-5 h-5 text-secondary shrink-0" />
               </button>
             </div>
           </div>
