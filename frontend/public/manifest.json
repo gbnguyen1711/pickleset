@@ -1,0 +1,9 @@
+{
+  "name": "PickleSet",
+  "short_name": "PickleSet",
+  "description": "Ghép cặp đánh đôi Pickleball cân kèo cho CLB & Xé vé",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F8F6",
+  "theme_color": "#15803D"
+}

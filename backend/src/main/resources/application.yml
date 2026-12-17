@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: pickleset-backend
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5434/pickleset}
+    username: ${DB_USER:pickleset}
+    password: ${DB_PASSWORD:pickleset_dev_password}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:5}
+      minimum-idle: 0
+      idle-timeout: 120000
+      max-lifetime: 240000
+      connection-timeout: 20000
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+app:
+  jwt:
+    # Override JWT_SECRET in production with at least 32 random bytes
+    secret: ${JWT_SECRET:pickleset-dev-secret-key-change-me-in-production-32bytes!}
+    expiration-ms: ${JWT_EXPIRATION_MS:604800000}
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:*,http://127.0.0.1:*,http://192.168.*:*}
+
+pickleset:
+  admin:
+    bootstrap-emails: ${SUPER_ADMIN_EMAILS:}
+
+server:
+  port: ${PORT:8081}

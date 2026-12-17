@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: pickleset-postgres
+    environment:
+      POSTGRES_DB: pickleset
+      POSTGRES_USER: pickleset
+      POSTGRES_PASSWORD: pickleset_dev_password
+    ports:
+      - "5434:5432"
+    volumes:
+      - pickleset_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pickleset -d pickleset"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pickleset_pgdata:

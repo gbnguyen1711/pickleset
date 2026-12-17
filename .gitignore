@@ -1,0 +1,13 @@
+.agent/
+design-system/
+backend/target/
+backend/.mvn/
+frontend/node_modules/
+frontend/dist/
+.env
+.env.local
+.env.*.local
+frontend/.env
+backend/.env
+*.log
+.PROJECT_OVERVIEW
