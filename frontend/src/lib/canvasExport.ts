@@ -234,7 +234,25 @@ export function downloadSessionSummaryPng(detail: SessionDetail) {
 
     ctx.fillStyle = row.mvp ? p.playing : p.textPrimary;
     ctx.font = '500 26px "Be Vietnam Pro", sans-serif';
-    ctx.fillText(`${idx + 1}. ${row.name}`, 96, y + 43);
+    const nameLabel = `${idx + 1}. ${row.name}`;
+    ctx.fillText(nameLabel, 96, y + 43);
+
+    if (row.late) {
+      const nameW = ctx.measureText(nameLabel).width;
+      const badgeX = Math.min(430, 96 + nameW + 14);
+      const badgeText = 'ĐẾN MUỘN';
+      ctx.font = '600 16px "Be Vietnam Pro", sans-serif';
+      const badgeW = ctx.measureText(badgeText).width + 20;
+      ctx.fillStyle = p.bgMain;
+      roundRect(ctx, badgeX, y + 20, badgeW, 28, 7);
+      ctx.fill();
+      ctx.strokeStyle = p.playing;
+      ctx.lineWidth = 1.5;
+      roundRect(ctx, badgeX, y + 20, badgeW, 28, 7);
+      ctx.stroke();
+      ctx.fillStyle = p.playing;
+      ctx.fillText(badgeText, badgeX + 10, y + 40);
+    }
 
     ctx.fillStyle = p.textPrimary;
     ctx.font = '500 25px "Be Vietnam Pro", sans-serif';

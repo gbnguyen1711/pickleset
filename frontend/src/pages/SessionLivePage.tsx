@@ -2116,10 +2116,24 @@ export function SessionLivePage({
           )}
 
           <div className="ps-card overflow-hidden">
-            <div className="px-4 py-3 border-b border-subtle flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold">Bảng số trận & Thành tích</span>
-              <span className="text-xs text-secondary">Cân bằng thời lượng</span>
-            </div>
+            {(() => {
+              const lateCount = !isStateless
+                ? detail.stats.leaderboard.filter((r) => r.late).length
+                : 0;
+              return (
+                <div className="px-3.5 sm:px-4 py-3 border-b border-subtle flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold">Bảng số trận & Thành tích</span>
+                  {lateCount > 0 ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-status-playing-bg border border-status-playing/30 text-status-playing text-[11px] font-semibold tabular-nums shrink-0">
+                      <Clock className="w-3 h-3" />
+                      <span>{lateCount} đến muộn</span>
+                    </span>
+                  ) : (
+                    <span className="text-xs text-secondary">Cân bằng thời lượng</span>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="px-3 sm:px-4 py-2.5 bg-elevated/60 border-b border-subtle grid grid-cols-[minmax(0,1.55fr)_0.85fr_0.85fr_0.95fr] items-center gap-1.5 sm:gap-2 text-[11px] font-medium text-secondary">
               <span>Vợt thủ</span>
@@ -2129,67 +2143,92 @@ export function SessionLivePage({
             </div>
 
             <div className="divide-y divide-subtle">
-              {detail.stats.leaderboard.map((row) => (
-                <div
-                  key={row.playerId}
-                  className="px-3 sm:px-4 py-3 grid grid-cols-[minmax(0,1.55fr)_0.85fr_0.85fr_0.95fr] items-center gap-1.5 sm:gap-2"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <PlayerNameWithBadges
-                        name={row.name}
-                        late={!isStateless && row.late}
-                        leftEarly={!isStateless && row.leftEarly}
-                        className="font-medium text-sm min-w-0"
-                      />
-                      {row.mvp && (
-                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-status-playing-bg text-status-playing text-[10px] font-medium shrink-0">
-                          <Trophy className="w-3 h-3" /> MVP
-                        </span>
+              {detail.stats.leaderboard.map((row) => {
+                const pMeta = !isStateless ? participantById.get(row.playerId) : undefined;
+                const isLate = !isStateless && Boolean(row.late || pMeta?.late);
+                const isLeftEarly = !isStateless && Boolean(row.leftEarly || pMeta?.leftEarly);
+                const arrival = isLate
+                  ? describeArrivalOffset(scheduledIso, pMeta?.checkedInAt)
+                  : null;
+                const lateLabel =
+                  arrival && arrival.kind === 'LATE'
+                    ? `Đến ${arrival.label.toLowerCase()}`
+                    : 'Đến muộn';
+
+                return (
+                  <div
+                    key={row.playerId}
+                    className="px-3 sm:px-4 py-3 grid grid-cols-[minmax(0,1.55fr)_0.85fr_0.85fr_0.95fr] items-center gap-1.5 sm:gap-2"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-medium text-sm truncate">{row.name}</span>
+                        {row.mvp && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-status-playing-bg text-status-playing text-[10px] font-semibold shrink-0">
+                            <Trophy className="w-3 h-3" /> MVP
+                          </span>
+                        )}
+                      </div>
+
+                      {(isLate || isLeftEarly) && (
+                        <div className="flex items-center gap-1 flex-wrap">
+                          {isLate && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-status-playing-bg border border-status-playing/35 text-status-playing text-[10px] font-semibold leading-none tabular-nums">
+                              <Clock className="w-2.5 h-2.5 shrink-0" />
+                              <span>{lateLabel}</span>
+                            </span>
+                          )}
+                          {isLeftEarly && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-status-full-bg border border-subtle text-status-full text-[10px] font-medium leading-none">
+                              Về sớm
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {row.scoredMatches > 0 && (
+                        <p className="text-[11px] text-secondary tabular-nums">
+                          Hiệu số{' '}
+                          <span
+                            className={
+                              row.pointDiff > 0
+                                ? 'text-status-available'
+                                : row.pointDiff < 0
+                                ? 'text-status-danger'
+                                : 'text-secondary'
+                            }
+                          >
+                            {row.pointDiff >= 0 ? '+' : ''}
+                            {row.pointDiff}
+                          </span>
+                        </p>
                       )}
                     </div>
-                    {row.scoredMatches > 0 && (
-                      <p className="text-[11px] text-secondary tabular-nums mt-0.5">
-                        Hiệu số{' '}
-                        <span
-                          className={
-                            row.pointDiff > 0
-                              ? 'text-status-available'
-                              : row.pointDiff < 0
-                              ? 'text-status-danger'
-                              : 'text-secondary'
-                          }
-                        >
-                          {row.pointDiff >= 0 ? '+' : ''}
-                          {row.pointDiff}
-                        </span>
-                      </p>
-                    )}
-                  </div>
 
-                  <span
-                    className={`text-center text-sm font-medium tabular-nums ${
-                      row.scoredMatches === 0
-                        ? 'text-muted'
-                        : row.winRate >= 50
-                        ? 'text-status-available'
-                        : 'text-secondary'
-                    }`}
-                  >
-                    {row.scoredMatches > 0 ? `${Math.round(row.winRate)}%` : '—'}
-                  </span>
-
-                  <span className="text-center text-sm font-medium tabular-nums text-primary">
-                    {row.matchesPlayed > 0 ? `${row.wins}/${row.matchesPlayed}` : '—'}
-                  </span>
-
-                  <div className="flex justify-center">
-                    <span className="px-2.5 py-1 rounded-lg bg-elevated text-xs font-medium tabular-nums text-center">
-                      {row.matchesPlayed} trận
+                    <span
+                      className={`text-center text-sm font-medium tabular-nums ${
+                        row.scoredMatches === 0
+                          ? 'text-muted'
+                          : row.winRate >= 50
+                          ? 'text-status-available'
+                          : 'text-secondary'
+                      }`}
+                    >
+                      {row.scoredMatches > 0 ? `${Math.round(row.winRate)}%` : '—'}
                     </span>
+
+                    <span className="text-center text-sm font-medium tabular-nums text-primary">
+                      {row.matchesPlayed > 0 ? `${row.wins}/${row.matchesPlayed}` : '—'}
+                    </span>
+
+                    <div className="flex justify-center">
+                      <span className="px-2.5 py-1 rounded-lg bg-elevated text-xs font-medium tabular-nums text-center">
+                        {row.matchesPlayed} trận
+                      </span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
