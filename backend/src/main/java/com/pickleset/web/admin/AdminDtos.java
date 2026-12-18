@@ -121,7 +121,6 @@ public final class AdminDtos {
     public record ClubSessionItem(
             Long id,
             String title,
-            Enums.SessionMode mode,
             Enums.SessionStatus status,
             int durationMinutes,
             Instant createdAt
@@ -149,13 +148,11 @@ public final class AdminDtos {
             String name,
             String clubName,
             BigDecimal recRating,
-            BigDecimal duprRating,
-            boolean guest
+            BigDecimal duprRating
     ) {}
 
     public record RatingAnalyticsResponse(
             long totalPlayers,
-            long guestPlayers,
             long duprPlayers,
             List<RatingBucketView> distribution,
             List<TopPlayerRatingView> topPlayers

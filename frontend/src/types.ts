@@ -8,14 +8,8 @@ export type SystemRole = 'USER' | 'SUPPORT' | 'MODERATOR' | 'SUPER_ADMIN';
 export type UserStatus = 'ACTIVE' | 'SUSPENDED';
 export type PlanTier = 'FREE' | 'PRO' | 'ENTERPRISE';
 export type Gender = 'MALE' | 'FEMALE' | 'UNSPECIFIED';
-/** CLUB uses the saved club roster; OPEN_PLAY allows walk-in guests and ticket tracking. */
-export type SessionMode = 'CLUB' | 'OPEN_PLAY';
-/** SHARED_POOL rotates all ready players across all courts; PER_COURT locks players to their assigned court. */
-export type CourtRotationMode = 'SHARED_POOL' | 'PER_COURT';
 export type SessionStatus = 'DRAFT' | 'LIVE' | 'ENDED';
 export type PlayerSessionStatus = 'ABSENT' | 'READY' | 'PLAYING' | 'RESTING' | 'LEFT';
-/** BALANCED pairs similar skill levels; MENTOR_MIX intentionally blends stronger and newer players. */
-export type MatchType = 'BALANCED' | 'MENTOR_MIX';
 export type ScoreStatus = 'PENDING' | 'UPDATED';
 export type MatchStatus = 'QUEUED' | 'PLAYING' | 'COMPLETED';
 /** Controls whether player ratings display the 2-decimal recreational (REC) or 3-decimal DUPR scale. */
@@ -52,7 +46,6 @@ export interface Player {
   gender: Gender;
   recRating: number;
   duprRating: number | null;
-  guest: boolean;
   notes: string | null;
 }
 
@@ -60,13 +53,8 @@ export interface SessionSummary {
   id: number;
   clubId: number;
   title: string;
-  mode: SessionMode;
-  courtRotationMode: CourtRotationMode;
   durationMinutes: number;
   targetScore?: number;
-  minutesPerMatch?: number;
-  maxPlayersPerCourt: number;
-  balancedRatio: number;
   publicCode: string;
   status: SessionStatus;
   scheduledStartAt?: string | null;
@@ -77,10 +65,6 @@ export interface CourtView {
   id: number;
   name: string;
   displayOrder: number;
-  active?: boolean;
-  closingAfterMatch?: boolean;
-  scheduledOpenTime?: string | null;
-  scheduledCloseTime?: string | null;
 }
 
 export interface ParticipantView {
@@ -89,10 +73,7 @@ export interface ParticipantView {
   gender: Gender;
   recRating: number | null;
   duprRating: number | null;
-  guest: boolean;
-  assignedCourtId: number | null;
   status: PlayerSessionStatus;
-  ticketPaid: boolean;
   matchesPlayed: number;
   fairnessOffset?: number;
   lastPlayedAt: string | null;
@@ -114,7 +95,6 @@ export interface MatchView {
   courtId: number;
   courtName: string;
   roundOrder: number;
-  matchType: MatchType;
   teamAP1: PlayerSlot;
   teamAP2: PlayerSlot;
   teamBP1: PlayerSlot;
@@ -258,7 +238,7 @@ function formatDurationCompact(totalMinutes: number): string {
 
 /**
  * Compares a player's check-in timestamp against the session's scheduled Vietnam start date/time.
- * Strictly > 20 minutes after start is LATE; before start (> 1 min early) is EARLY; otherwise ON_TIME.
+ * Strictly > 15 minutes after start is LATE; before start (> 1 min early) is EARLY; otherwise ON_TIME.
  */
 export function describeArrivalOffset(
   scheduledIso: string | null | undefined,
@@ -269,7 +249,7 @@ export function describeArrivalOffset(
   const checkedInMs = new Date(checkedInIso).getTime();
   if (Number.isNaN(scheduledMs) || Number.isNaN(checkedInMs)) return null;
   const diffSec = Math.round((checkedInMs - scheduledMs) / 1000);
-  if (diffSec > 20 * 60) {
+  if (diffSec > 15 * 60) {
     return { kind: 'LATE', label: `Muộn ${formatDurationCompact(diffSec / 60)}` };
   }
   if (diffSec < -60) {
@@ -386,7 +366,6 @@ export interface ClubAdminItem {
 export interface ClubSessionItem {
   id: number;
   title: string;
-  mode: SessionMode;
   status: SessionStatus;
   durationMinutes: number;
   createdAt: string;
@@ -409,12 +388,10 @@ export interface TopPlayerRatingView {
   clubName: string;
   recRating: number;
   duprRating: number | null;
-  guest: boolean;
 }
 
 export interface RatingAnalyticsResponse {
   totalPlayers: number;
-  guestPlayers: number;
   duprPlayers: number;
   distribution: RatingBucketView[];
   topPlayers: TopPlayerRatingView[];

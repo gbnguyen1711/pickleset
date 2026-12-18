@@ -65,18 +65,12 @@ export function AdminRatingsPage() {
         </button>
       </div>
 
-      {/* 3 KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+      {/* 2 KPIs */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <div className="ps-card p-4">
           <p className="text-xs text-secondary">Tổng hồ sơ VĐV</p>
           <p className="text-2xl font-semibold tabular-nums mt-1">
             {data.totalPlayers.toLocaleString('vi-VN')}
-          </p>
-        </div>
-        <div className="ps-card p-4">
-          <p className="text-xs text-secondary">Khách vãng lai (Xé vé)</p>
-          <p className="text-2xl font-semibold tabular-nums mt-1 text-status-playing">
-            {data.guestPlayers.toLocaleString('vi-VN')}
           </p>
         </div>
         <div className="ps-card p-4">
@@ -141,11 +135,6 @@ export function AdminRatingsPage() {
                     <td className="py-2.5 px-4 text-secondary tabular-nums">{idx + 1}</td>
                     <td className="py-2.5 px-3 font-medium">
                       {p.name}
-                      {p.guest && (
-                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-status-playing-bg text-status-playing text-[10px]">
-                          Xé vé
-                        </span>
-                      )}
                     </td>
                     <td className="py-2.5 px-3 text-secondary">{p.clubName}</td>
                     <td className="py-2.5 px-3 text-right font-semibold text-accent tabular-nums">

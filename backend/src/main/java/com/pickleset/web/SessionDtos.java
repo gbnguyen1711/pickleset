@@ -6,59 +6,29 @@ import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 
 /**
- * Request and Response DTO records for club session creation, attendance check-in/early-leave,
- * match pairing/cancellation, score updates, and live spectator views.
+ * Request and Response DTO records for single-court club sessions (4-10 players),
+ * attendance check-in/early-leave, Golden Cycle match generation/cancellation,
+ * score updates, and live spectator views.
  */
 public final class SessionDtos {
     private SessionDtos() {}
 
     public record CreateSessionRequest(
             @NotBlank @Size(min = 2, max = 120) String title,
-            @NotNull Enums.SessionMode mode,
-            @NotNull Enums.CourtRotationMode courtRotationMode,
             @Min(30) @Max(600) int durationMinutes,
-            @Min(4) @Max(12) Integer maxPlayersPerCourt,
-            @Min(0) @Max(100) Integer balancedRatio,
-            @NotEmpty @Size(max = 12) List<@NotBlank @Size(max = 60) String> courtNames,
-            List<Long> playerIds,
-            Map<Long, Integer> playerCourtIndex,
+            @Size(max = 60) String courtName,
+            @NotEmpty(message = "Vui lòng chọn từ 4 đến 10 người chơi.")
+            @Size(min = 4, max = 10, message = "1 sân yêu cầu tối thiểu 4 và tối đa 10 người chơi.")
+            List<@NotNull Long> playerIds,
             Instant scheduledStartAt,
             Boolean deferCheckIn,
-            @Min(7) @Max(31) Integer targetScore,
-            @Min(8) @Max(60) Integer minutesPerMatch,
-            List<Boolean> courtInitialActive,
-            List<@Size(max = 5) String> courtOpenTimes,
-            List<@Size(max = 5) String> courtCloseTimes
-    ) {}
-
-    public record AddCourtRequest(
-            @Size(max = 60) String name,
-            Boolean active,
-            @Size(max = 5) String scheduledOpenTime,
-            @Size(max = 5) String scheduledCloseTime
-    ) {}
-
-    public record UpdateCourtStateRequest(
-            @NotBlank String action
-    ) {}
-
-    public record AddParticipantRequest(
-            Long existingPlayerId,
-            @Size(min = 1, max = 80) String guestName,
-            Enums.Gender gender,
-            @DecimalMin("1.00") @DecimalMax("8.00") BigDecimal recRating,
-            @DecimalMin("2.000") @DecimalMax("8.000") BigDecimal duprRating,
-            Long assignedCourtId,
-            Boolean ticketPaid
+            @Min(7) @Max(31) Integer targetScore
     ) {}
 
     public record UpdateParticipantRequest(
-            Enums.PlayerSessionStatus status,
-            Boolean ticketPaid,
-            Long assignedCourtId
+            Enums.PlayerSessionStatus status
     ) {}
 
     public record AttendanceItem(
@@ -68,7 +38,7 @@ public final class SessionDtos {
 
     public record UpdateAttendanceRequest(
             @NotEmpty(message = "Danh sách điểm danh không được trống.")
-            @Size(max = 200)
+            @Size(max = 20)
             List<@Valid AttendanceItem> updates,
             boolean regenerateQueue
     ) {}
@@ -85,11 +55,6 @@ public final class SessionDtos {
             @NotNull @Min(0) @Max(99) Integer scoreB
     ) {}
 
-    public record SwapPlayerRequest(
-            @NotNull Long outPlayerId,
-            @NotNull Long inPlayerId
-    ) {}
-
     public record DeleteSessionsRequest(
             @NotEmpty(message = "Vui lòng chọn ít nhất một buổi để xóa.")
             @Size(max = 50)
@@ -100,13 +65,8 @@ public final class SessionDtos {
             Long id,
             Long clubId,
             String title,
-            Enums.SessionMode mode,
-            Enums.CourtRotationMode courtRotationMode,
             int durationMinutes,
             int targetScore,
-            int minutesPerMatch,
-            int maxPlayersPerCourt,
-            int balancedRatio,
             String publicCode,
             Enums.SessionStatus status,
             Instant scheduledStartAt,
@@ -116,11 +76,7 @@ public final class SessionDtos {
     public record CourtView(
             Long id,
             String name,
-            int displayOrder,
-            boolean active,
-            boolean closingAfterMatch,
-            String scheduledOpenTime,
-            String scheduledCloseTime
+            int displayOrder
     ) {}
 
     public record ParticipantView(
@@ -129,10 +85,7 @@ public final class SessionDtos {
             Enums.Gender gender,
             BigDecimal recRating,
             BigDecimal duprRating,
-            boolean guest,
-            Long assignedCourtId,
             Enums.PlayerSessionStatus status,
-            boolean ticketPaid,
             int matchesPlayed,
             int fairnessOffset,
             Instant lastPlayedAt,
@@ -149,7 +102,6 @@ public final class SessionDtos {
             Long courtId,
             String courtName,
             int roundOrder,
-            Enums.MatchType matchType,
             PlayerSlot teamAP1,
             PlayerSlot teamAP2,
             PlayerSlot teamBP1,

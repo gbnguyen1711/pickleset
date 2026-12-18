@@ -65,7 +65,6 @@ public class ClubController {
             Enums.Gender gender,
             @NotNull @DecimalMin("1.00") @DecimalMax("8.00") BigDecimal recRating,
             @DecimalMin("2.000") @DecimalMax("8.000") BigDecimal duprRating,
-            Boolean guest,
             @Size(max = 240) String notes
     ) {}
 
@@ -175,11 +174,11 @@ public class ClubController {
         return ResponseEntity.noContent().build();
     }
 
-    /** Lists all players in a club's roster (regular members first, then guests). */
+    /** Lists all players in a club's roster sorted alphabetically. */
     @GetMapping("/{clubId}/players")
     public List<Player> listPlayers(@PathVariable Long clubId) {
         authService.requireAdmin(clubId);
-        return playerRepository.findByClubIdOrderByGuestAscNameAsc(clubId);
+        return playerRepository.findByClubIdOrderByNameAsc(clubId);
     }
 
     @PostMapping("/{clubId}/players")
@@ -220,9 +219,6 @@ public class ClubController {
         p.setGender(req.gender() != null ? req.gender() : Enums.Gender.UNSPECIFIED);
         p.setRecRating(req.recRating());
         p.setDuprRating(req.duprRating());
-        if (req.guest() != null) {
-            p.setGuest(req.guest());
-        }
         p.setNotes(req.notes() != null ? req.notes().trim() : null);
     }
 

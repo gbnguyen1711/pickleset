@@ -24,7 +24,7 @@ import { NoClubEmptyState } from './components/NoClubEmptyState';
 import { SkillRadarEvaluator } from './components/SkillSelfCheckModal';
 import { AuthPage } from './pages/AuthPage';
 import { ClubRosterPage } from './pages/ClubRosterPage';
-import { QuickLobbyWorkspace } from './pages/QuickLobbyWorkspace';
+import { GuestLandingPage } from './pages/GuestLandingPage';
 import { SessionBuilderPage } from './pages/SessionBuilderPage';
 import { SessionHistoryPage } from './pages/SessionHistoryPage';
 import { SessionLivePage } from './pages/SessionLivePage';
@@ -116,7 +116,7 @@ function MainApp() {
   const [activeSession, setActiveSession] = useState<SessionDetail | null>(null);
   const [switchingSessionId, setSwitchingSessionId] = useState<number | null>(null);
   const [creatingSession, setCreatingSession] = useState(false);
-  const [nav, setNav] = useState<'menu' | 'live' | 'history' | 'roster' | 'quiz' | 'quick'>('menu');
+  const [nav, setNav] = useState<'menu' | 'live' | 'history' | 'roster' | 'quiz'>('menu');
   const [ratingMode, setRatingMode] = useState<RatingDisplayMode>('REC');
   const [newClubName, setNewClubName] = useState('');
   const [clubError, setClubError] = useState<string | null>(null);
@@ -316,13 +316,11 @@ function MainApp() {
     }
 
     return (
-      <QuickLobbyWorkspace
-        isGuestLobby={true}
+      <GuestLandingPage
         registrationEnabled={sysConfig?.enableRegistration ?? true}
+        enableDupr={sysConfig?.enableDuprRating ?? true}
         onRequestLogin={() => setAuthScreenMode('login')}
         onRequestRegister={() => setAuthScreenMode('register')}
-        ratingMode={ratingMode}
-        onRatingModeChange={setRatingMode}
         themePref={themePref}
         onCycleTheme={toggleTheme}
       />
@@ -575,9 +573,6 @@ function MainApp() {
                       club={selectedClub}
                       players={players}
                       ratingMode={ratingMode}
-                      onPlayerAdded={async () => {
-                        setPlayers(await api.listPlayers(selectedClub.id));
-                      }}
                       onSessionCreated={async (detail) => {
                         setActiveSession(detail);
                         setSessions(await api.listSessions(selectedClub.id));
@@ -660,10 +655,6 @@ function MainApp() {
                         key={activeSession.session.id}
                         initialDetail={activeSession}
                         isAdmin={true}
-                        clubPlayers={players}
-                        onClubRosterChanged={async () => {
-                          setPlayers(await api.listPlayers(selectedClub.id));
-                        }}
                         onDetailUpdated={(next) => {
                           setActiveSession(next);
                           setSessions((prev) =>
@@ -752,16 +743,6 @@ function MainApp() {
                 <SkillRadarEvaluator
                   embedded
                   enableDupr={sysConfig?.enableDuprRating ?? true}
-                />
-              </div>
-            )}
-
-            {nav === 'quick' && (
-              <div key="tab-quick" className="animate-stage-in">
-                <QuickLobbyWorkspace
-                  isGuestLobby={false}
-                  ratingMode={ratingMode}
-                  onRatingModeChange={setRatingMode}
                 />
               </div>
             )}

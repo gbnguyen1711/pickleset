@@ -14,7 +14,6 @@ import type {
   Club,
   ClubAdmin,
   ClubSessionItem,
-  CourtRotationMode,
   Gender,
   PageResponse,
   PlanTier,
@@ -23,7 +22,6 @@ import type {
   PublicSystemConfigResponse,
   RatingAnalyticsResponse,
   SessionDetail,
-  SessionMode,
   SessionSummary,
   SystemRole,
   SystemSettingsResponse,
@@ -136,7 +134,6 @@ export const api = {
       gender: Gender;
       recRating: number;
       duprRating: number | null;
-      guest?: boolean;
       notes?: string;
     }
   ) =>
@@ -153,7 +150,6 @@ export const api = {
       gender: Gender;
       recRating: number;
       duprRating: number | null;
-      guest?: boolean;
       notes?: string;
     }
   ) =>
@@ -181,21 +177,12 @@ export const api = {
     clubId: number,
     payload: {
       title: string;
-      mode: SessionMode;
-      courtRotationMode: CourtRotationMode;
       durationMinutes: number;
-      maxPlayersPerCourt: number;
-      balancedRatio: number;
-      courtNames: string[];
+      courtName?: string;
       playerIds: number[];
-      playerCourtIndex?: Record<number, number>;
       scheduledStartAt?: string;
       deferCheckIn?: boolean;
       targetScore?: number;
-      minutesPerMatch?: number;
-      courtInitialActive?: boolean[];
-      courtOpenTimes?: (string | null)[];
-      courtCloseTimes?: (string | null)[];
     }
   ) =>
     request<SessionDetail>(`/api/clubs/${clubId}/sessions`, {
@@ -210,31 +197,12 @@ export const api = {
   getPublicSession: (publicCode: string) =>
     request<SessionDetail>(`/api/public/sessions/${publicCode}`, {}, false),
 
-  // --- Live Session Mutations (Participants, Pairing, Scoring, Lifecycle) ---
-  addParticipant: (
-    sessionId: number,
-    payload: {
-      existingPlayerId?: number;
-      guestName?: string;
-      gender?: Gender;
-      recRating?: number;
-      duprRating?: number | null;
-      assignedCourtId?: number | null;
-      ticketPaid?: boolean;
-    }
-  ) =>
-    request<SessionDetail>(`/api/sessions/${sessionId}/participants`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-
+  // --- Live Session Mutations (Attendance, Pairing, Scoring, Lifecycle) ---
   updateParticipant: (
     sessionId: number,
     playerId: number,
     payload: {
       status?: PlayerSessionStatus;
-      ticketPaid?: boolean;
-      assignedCourtId?: number;
     }
   ) =>
     request<SessionDetail>(`/api/sessions/${sessionId}/participants/${playerId}`, {
@@ -261,30 +229,6 @@ export const api = {
   generateMatches: (sessionId: number) =>
     request<SessionDetail>(`/api/sessions/${sessionId}/generate`, { method: 'POST' }),
 
-  addCourt: (
-    sessionId: number,
-    payload?: {
-      name?: string;
-      active?: boolean;
-      scheduledOpenTime?: string;
-      scheduledCloseTime?: string;
-    }
-  ) =>
-    request<SessionDetail>(`/api/sessions/${sessionId}/courts`, {
-      method: 'POST',
-      body: JSON.stringify(payload ?? {}),
-    }),
-
-  updateCourtState: (
-    sessionId: number,
-    courtId: number,
-    action: 'OPEN' | 'CLOSE_NOW' | 'CLOSE_AFTER_MATCH'
-  ) =>
-    request<SessionDetail>(`/api/sessions/${sessionId}/courts/${courtId}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ action }),
-    }),
-
   completeMatch: (sessionId: number, matchId: number, scoreA?: number, scoreB?: number) =>
     request<SessionDetail>(`/api/sessions/${sessionId}/matches/${matchId}/complete`, {
       method: 'POST',
@@ -300,12 +244,6 @@ export const api = {
   undoMatch: (sessionId: number, matchId: number) =>
     request<SessionDetail>(`/api/sessions/${sessionId}/matches/${matchId}/undo`, {
       method: 'POST',
-    }),
-
-  swapPlayer: (sessionId: number, matchId: number, outPlayerId: number, inPlayerId: number) =>
-    request<SessionDetail>(`/api/sessions/${sessionId}/matches/${matchId}/swap`, {
-      method: 'POST',
-      body: JSON.stringify({ outPlayerId, inPlayerId }),
     }),
 
   endSession: (sessionId: number) =>

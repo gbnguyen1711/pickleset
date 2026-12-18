@@ -96,7 +96,6 @@ public class AdminDashboardService {
     @Transactional(readOnly = true)
     public RatingAnalyticsResponse getRatingAnalytics() {
         long totalPlayers = playerRepository.count();
-        long guestPlayers = playerRepository.countByGuestTrue();
         long duprPlayers = playerRepository.countByDuprRatingIsNotNull();
 
         List<RatingBucketView> distribution = List.of(
@@ -128,12 +127,11 @@ public class AdminDashboardService {
                         p.getName(),
                         clubNames.getOrDefault(p.getClubId(), "—"),
                         p.getRecRating(),
-                        p.getDuprRating(),
-                        p.isGuest()
+                        p.getDuprRating()
                 ))
                 .toList();
 
-        return new RatingAnalyticsResponse(totalPlayers, guestPlayers, duprPlayers, distribution, topViews);
+        return new RatingAnalyticsResponse(totalPlayers, duprPlayers, distribution, topViews);
     }
 
     private SystemHealthView checkHealth() {

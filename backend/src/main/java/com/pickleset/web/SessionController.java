@@ -9,9 +9,9 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * Authenticated REST controller exposing all session management and live-court operations:
- * session CRUD/batch deletion, participant check-in and status updates, pairing generation,
- * match completion/scoring/undo/player-swap, and session end/reset.
+ * Authenticated REST controller exposing single-court club session operations:
+ * session CRUD/batch deletion, attendance check-in/early-leave, Golden Cycle generation,
+ * match completion/scoring/undo/cancellation, and session end/reset.
  * Delegates all business rules, locking, and club RBAC checks to {@link SessionService}.
  */
 @RestController
@@ -53,12 +53,6 @@ public class SessionController {
         return sessionService.getSessionDetail(sessionId);
     }
 
-    @PostMapping("/sessions/{sessionId}/participants")
-    public SessionDetailResponse addParticipant(@PathVariable Long sessionId,
-                                                @Valid @RequestBody AddParticipantRequest req) {
-        return sessionService.addParticipant(sessionId, req);
-    }
-
     @PatchMapping("/sessions/{sessionId}/participants/{playerId}")
     public SessionDetailResponse updateParticipant(@PathVariable Long sessionId,
                                                    @PathVariable Long playerId,
@@ -85,19 +79,6 @@ public class SessionController {
         return sessionService.generateMatches(sessionId);
     }
 
-    @PostMapping("/sessions/{sessionId}/courts")
-    public SessionDetailResponse addCourt(@PathVariable Long sessionId,
-                                          @Valid @RequestBody(required = false) AddCourtRequest req) {
-        return sessionService.addCourt(sessionId, req);
-    }
-
-    @PatchMapping("/sessions/{sessionId}/courts/{courtId}")
-    public SessionDetailResponse updateCourtState(@PathVariable Long sessionId,
-                                                  @PathVariable Long courtId,
-                                                  @Valid @RequestBody UpdateCourtStateRequest req) {
-        return sessionService.updateCourtState(sessionId, courtId, req);
-    }
-
     @PostMapping("/sessions/{sessionId}/matches/{matchId}/complete")
     public SessionDetailResponse completeMatch(@PathVariable Long sessionId,
                                                @PathVariable Long matchId,
@@ -115,13 +96,6 @@ public class SessionController {
     @PostMapping("/sessions/{sessionId}/matches/{matchId}/undo")
     public SessionDetailResponse undoMatch(@PathVariable Long sessionId, @PathVariable Long matchId) {
         return sessionService.undoMatch(sessionId, matchId);
-    }
-
-    @PostMapping("/sessions/{sessionId}/matches/{matchId}/swap")
-    public SessionDetailResponse swapPlayer(@PathVariable Long sessionId,
-                                            @PathVariable Long matchId,
-                                            @Valid @RequestBody SwapPlayerRequest req) {
-        return sessionService.swapPlayer(sessionId, matchId, req);
     }
 
     @PostMapping("/sessions/{sessionId}/end")

@@ -5,8 +5,8 @@ import java.time.Instant;
 
 /**
  * Join entity tracking a {@link Player}'s live participation state within a {@link Session}.
- * Stores play-count fairness metrics ({@code matchesPlayed}, {@code lastPlayedAt}),
- * court assignment (used in {@code PER_COURT} rotation mode), and fee payment status.
+ * Stores play-count fairness metrics ({@code matchesPlayed}, {@code fairnessOffset}, {@code lastPlayedAt})
+ * and Vietnam-time check-in/check-out timestamps.
  */
 @Entity
 @Table(name = "session_players")
@@ -21,18 +21,11 @@ public class SessionPlayer {
     @Column(name = "player_id", nullable = false)
     private Long playerId;
 
-    // Only enforced when session.courtRotationMode == PER_COURT; null otherwise
-    @Column(name = "assigned_court_id")
-    private Long assignedCourtId;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Enums.PlayerSessionStatus status = Enums.PlayerSessionStatus.READY;
 
-    @Column(name = "ticket_paid", nullable = false)
-    private boolean ticketPaid = false;
-
-    // Primary fairness counter: pairing prioritizes players with the fewest matches played
+    // Primary fairness counter: actual matches completed by this player
     @Column(name = "matches_played", nullable = false)
     private int matchesPlayed = 0;
 
@@ -46,7 +39,7 @@ public class SessionPlayer {
     @Column(name = "checked_out_at")
     private Instant checkedOutAt;
 
-    // Virtual match offset assigned to mid-session latecomers so they don't get unfair catch-up priority
+    // Virtual match offset assigned to mid-session latecomers (maxEff) so they never leapfrog on-time players
     @Column(name = "fairness_offset", nullable = false)
     private int fairnessOffset = 0;
 
@@ -55,12 +48,8 @@ public class SessionPlayer {
     public void setSessionId(Long sessionId) { this.sessionId = sessionId; }
     public Long getPlayerId() { return playerId; }
     public void setPlayerId(Long playerId) { this.playerId = playerId; }
-    public Long getAssignedCourtId() { return assignedCourtId; }
-    public void setAssignedCourtId(Long assignedCourtId) { this.assignedCourtId = assignedCourtId; }
     public Enums.PlayerSessionStatus getStatus() { return status; }
     public void setStatus(Enums.PlayerSessionStatus status) { this.status = status; }
-    public boolean isTicketPaid() { return ticketPaid; }
-    public void setTicketPaid(boolean ticketPaid) { this.ticketPaid = ticketPaid; }
     public int getMatchesPlayed() { return matchesPlayed; }
     public void setMatchesPlayed(int matchesPlayed) { this.matchesPlayed = matchesPlayed; }
     public Instant getLastPlayedAt() { return lastPlayedAt; }

@@ -1,11 +1,9 @@
 /**
- * Unified live court coordinator, schedule/score board, and end-of-session summary page.
- * Operates in three modes via props:
- * 1. Authenticated Club Admin (`isAdmin && !isStateless`): mutates backend via `api.*` and polls every 15s.
- * 2. Offline Quick Lobby (`isAdmin && isStateless`): delegates mutations & Undo to `localHandlers`.
- * 3. Public Spectator (`!isAdmin` with `publicCode`): read-only view refreshed every 15s via public API.
- * Includes live per-court elapsed timers, 1-tap player swap, Undo stack, post-session rating suggestions,
- * PNG leaderboard export, and a VND court/ball cost splitter.
+ * Live single-court coordinator, schedule/score board, and end-of-session summary page
+ * for PickleSet club sessions (4-10 players, Golden Cycle + Infinite Loop).
+ * Operates in two modes:
+ * 1. Authenticated Club Admin (`isAdmin`): mutates backend via `api.*` and polls every 25s.
+ * 2. Public Spectator (`!isAdmin` with `publicCode`): read-only view refreshed every 15s.
  */
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -15,21 +13,16 @@ import {
   CheckCircle,
   Clock,
   Community,
-  ControlSlider,
   Copy,
-  DataTransferBoth,
   Download,
   EditPencil,
-  Lock,
   Minus,
   Plus,
   Refresh,
   Restart,
   ShareAndroid,
-  StatsUpSquare,
   TriangleFlag,
   Undo,
-  UserPlus,
   Xmark,
 } from 'iconoir-react';
 import { api } from '../api';
@@ -40,50 +33,21 @@ import {
   formatSessionDateTime,
   formatTimeHHMM,
   getVietnamNowParts,
-  type CourtView,
   type MatchView,
   type ParticipantView,
-  type Player,
   type PlayerSessionStatus,
   type RatingDisplayMode,
   type SessionDetail,
 } from '../types';
 import { PlayerNameWithBadges } from '../components/PlayerNameWithBadges';
-import { SkillSelfCheckModal } from '../components/SkillSelfCheckModal';
 import { downloadSessionSummaryPng } from '../lib/canvasExport';
 
-interface LocalHandlers {
-  completeMatch: (matchId: number, scoreA?: number, scoreB?: number) => void;
-  updateScore: (matchId: number, scoreA: number, scoreB: number) => void;
-  regenerate: () => void;
-  swapPlayer: (matchId: number, outPlayerId: number, inPlayerId: number) => void;
-  addDropIn: (guestName: string, recRating: number) => void;
-  updateParticipant: (
-    playerId: number,
-    patch: { status?: PlayerSessionStatus; ticketPaid?: boolean }
-  ) => void;
-  endSession: () => void;
-  resetSession: () => void;
-}
-
-// Discriminated union of reversible server-side mutations tracked for the Club Admin Undo button.
-type UndoAction =
-  | { kind: 'COMPLETE_MATCH'; matchId: number }
-  | { kind: 'SWAP'; matchId: number; prevOutId: number; prevInId: number }
-  | { kind: 'PARTICIPANT'; playerId: number; prevStatus: PlayerSessionStatus; prevPaid: boolean };
+type UndoAction = { kind: 'COMPLETE_MATCH'; matchId: number };
 
 interface Props {
   initialDetail?: SessionDetail;
-  externalDetail?: SessionDetail;
   publicCode?: string;
   isAdmin: boolean;
-  isStateless?: boolean;
-  canUndoExternal?: boolean;
-  onUndoExternal?: () => void;
-  onRequestLogin?: () => void;
-  localHandlers?: LocalHandlers;
-  clubPlayers?: Player[];
-  onClubRosterChanged?: () => Promise<void>;
   onDetailUpdated?: (next: SessionDetail) => void;
   ratingMode: RatingDisplayMode;
   onRatingModeChange: (mode: RatingDisplayMode) => void;
@@ -96,19 +60,6 @@ function formatElapsed(startedAt?: string | null, nowMs?: number): string | null
   const mins = Math.floor(diffSec / 60);
   const secs = diffSec % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
-
-function hhmmToMinutes(hhmm?: string | null): number | null {
-  if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return null;
-  const [h, m] = hhmm.split(':').map((n) => parseInt(n, 10));
-  return h * 60 + m;
-}
-
-function formatCourtWindow(open?: string | null, close?: string | null): string | null {
-  if (open && close) return `${open} – ${close}`;
-  if (open) return `Từ ${open}`;
-  if (close) return `Đến ${close}`;
-  return null;
 }
 
 /** Formats a completed match's start-to-end time range and total duration in Vietnam time. */
@@ -142,23 +93,13 @@ function formatCompletedTimeAndDuration(
 
 export function SessionLivePage({
   initialDetail,
-  externalDetail,
   publicCode,
   isAdmin,
-  isStateless = false,
-  canUndoExternal = false,
-  onUndoExternal,
-  onRequestLogin,
-  localHandlers,
-  clubPlayers = [],
-  onClubRosterChanged,
   onDetailUpdated,
   ratingMode,
   onRatingModeChange,
 }: Props) {
-  // In stateless mode `externalDetail` is the single source of truth; in API mode `internalDetail` holds polled/mutated state.
-  const [internalDetail, setInternalDetail] = useState<SessionDetail | null>(initialDetail ?? null);
-  const detail = externalDetail ?? internalDetail;
+  const [detail, setDetail] = useState<SessionDetail | null>(initialDetail ?? null);
 
   const [tab, setTab] = useState<'courts' | 'matches' | 'stats'>(() =>
     initialDetail?.session.status === 'ENDED' ? 'stats' : 'courts'
@@ -167,49 +108,39 @@ export function SessionLivePage({
     initialDetail?.session.status === 'ENDED' ? 'COMPLETED' : 'PLAYING'
   );
   const [scoreModalMatch, setScoreModalMatch] = useState<MatchView | null>(null);
-  const [scoreA, setScoreA] = useState('11');
-  const [scoreB, setScoreB] = useState('8');
+  const [scoreA, setScoreA] = useState('15');
+  const [scoreB, setScoreB] = useState('11');
 
-  const [swapTarget, setSwapTarget] = useState<{ match: MatchView; outId: number; outName: string } | null>(null);
-  const [showSelfCheck, setShowSelfCheck] = useState(false);
-  const [showShareLoginPrompt, setShowShareLoginPrompt] = useState(false);
   const [undoStack, setUndoStack] = useState<UndoAction[]>([]);
-  const [upgradedIds, setUpgradedIds] = useState<Set<number>>(new Set());
-
   const [showEndConfirm, setShowEndConfirm] = useState(false);
+
+  // Cost splitter state (local-only, capped at 9,999,999 VND)
   const [showCostCalc, setShowCostCalc] = useState(() => initialDetail?.session.status === 'ENDED');
   const [courtFee, setCourtFee] = useState('600000');
   const [ballFee, setBallFee] = useState('0');
   const [splitCount, setSplitCount] = useState<number | null>(null);
+  const [paidIds, setPaidIds] = useState<Set<number>>(new Set());
 
-  const [guestName, setGuestName] = useState('');
-  const [guestRating, setGuestRating] = useState('3.00');
   const [showAttendanceModal, setShowAttendanceModal] = useState(false);
   const [draftAttendance, setDraftAttendance] = useState<Record<number, 'ABSENT' | 'READY' | 'LEFT'>>({});
   const [attendanceModalError, setAttendanceModalError] = useState<string | null>(null);
-  const [modalGuestName, setModalGuestName] = useState('');
-  const [modalGuestRating, setModalGuestRating] = useState('3.00');
   const [cancelModal, setCancelModal] = useState<{ match: MatchView; countMatch: boolean | null } | null>(null);
-  const [closeCourtTarget, setCloseCourtTarget] = useState<CourtView | null>(null);
-  const [showAddCourtModal, setShowAddCourtModal] = useState(false);
-  const [newCourtName, setNewCourtName] = useState('');
-  const [newCourtOpenTime, setNewCourtOpenTime] = useState('');
-  const [newCourtCloseTime, setNewCourtCloseTime] = useState('');
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
   const busyRef = useRef(false);
   busyRef.current = busy;
   const refreshingRef = useRef(false);
 
   function applyDetail(next: SessionDetail) {
-    setInternalDetail(next);
+    setDetail(next);
     onDetailUpdated?.(next);
   }
 
   async function refresh() {
-    if (isStateless || busyRef.current || refreshingRef.current) return;
+    if (busyRef.current || refreshingRef.current) return;
     if (typeof document !== 'undefined' && document.hidden) return;
     refreshingRef.current = true;
     try {
@@ -229,10 +160,8 @@ export function SessionLivePage({
     }
   }
 
-  // Visibility-aware polling: pauses when screen is locked/backgrounded, skips while a mutation is in flight,
-  // and immediately syncs when the user returns to the tab.
+  // Visibility-aware polling
   useEffect(() => {
-    if (isStateless) return;
     if (!detail && publicCode) refresh();
     const intervalMs = isAdmin ? 25000 : 15000;
     const timer = setInterval(() => {
@@ -247,9 +176,9 @@ export function SessionLivePage({
       document.removeEventListener('visibilitychange', onVisibility);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [publicCode, isStateless, isAdmin]);
+  }, [publicCode, isAdmin]);
 
-  // 1-second clock tick drives the live `MM:SS` elapsed timer only while the session is active & visible.
+  // 1-second clock tick drives the live `MM:SS` elapsed timer while active
   useEffect(() => {
     if (detail?.session.status === 'ENDED') return;
     const tick = setInterval(() => {
@@ -258,7 +187,7 @@ export function SessionLivePage({
     return () => clearInterval(tick);
   }, [detail?.session.status]);
 
-  // Once a session ends, the "courts" tab is hidden; automatically pivot to the summary "stats" tab.
+  // Once a session ends, automatically pivot to the summary tab
   useEffect(() => {
     if (detail?.session.status === 'ENDED') {
       if (tab === 'courts') setTab('stats');
@@ -267,7 +196,11 @@ export function SessionLivePage({
   }, [detail?.session.status, tab]);
 
   if (!detail) {
-    return <div className="p-8 text-center text-sm text-secondary">{error ? error : 'Đang tải bảng đấu...'}</div>;
+    return (
+      <div className="p-8 text-center text-sm text-secondary">
+        {error ? error : 'Đang tải bảng đấu...'}
+      </div>
+    );
   }
 
   const isEnded = detail.session.status === 'ENDED';
@@ -278,10 +211,8 @@ export function SessionLivePage({
   const targetScore = detail.session.targetScore ?? 11;
   const defaultWinScore = String(targetScore);
   const defaultLoseScore = targetScore >= 15 ? '11' : '8';
-  const openCourts = detail.courts.filter((c) => c.active !== false);
-  const closedCourts = detail.courts.filter((c) => c.active === false);
-  const hardCap = detail.courts.length * 10;
-  const canUndo = isStateless ? canUndoExternal : undoStack.length > 0;
+  const court = detail.courts[0] ?? { id: 0, name: 'Sân 1', displayOrder: 1 };
+  const canUndo = undoStack.length > 0;
 
   const participantById = new Map<number, ParticipantView>(
     detail.participants.map((p) => [p.playerId, p])
@@ -289,79 +220,40 @@ export function SessionLivePage({
   const presentCount = detail.participants.filter(
     (p) => p.status !== 'ABSENT' && p.status !== 'LEFT'
   ).length;
-  const playingCourtByPlayerId = new Map<number, string>();
+  const playingPlayerIds = new Set<number>();
   for (const m of detail.matches) {
     if (m.status === 'PLAYING') {
-      playingCourtByPlayerId.set(m.teamAP1.id, m.courtName);
-      playingCourtByPlayerId.set(m.teamAP2.id, m.courtName);
-      playingCourtByPlayerId.set(m.teamBP1.id, m.courtName);
-      playingCourtByPlayerId.set(m.teamBP2.id, m.courtName);
+      playingPlayerIds.add(m.teamAP1.id);
+      playingPlayerIds.add(m.teamAP2.id);
+      playingPlayerIds.add(m.teamBP1.id);
+      playingPlayerIds.add(m.teamBP2.id);
     }
   }
-  const unlistedClubPlayers = !isStateless
-    ? clubPlayers.filter((cp) => !cp.guest && !participantById.has(cp.id))
-    : [];
 
-  // Per-court chronological 1-based match numbering ("Trận 1", "Trận 2", ...) + 3-column grouping for Tab 2
-  const courtOrderById = new Map<number, number>(
-    detail.courts.map((c) => [c.id, c.displayOrder])
-  );
-  const matchNumberById = new Map<number, number>();
-  const nextQueuedIdByCourt = new Map<number, number>();
-  const queuePosById = new Map<number, number>();
-  for (const c of detail.courts) {
-    const courtMatches = detail.matches.filter((m) => m.courtId === c.id);
-    const completedOnCourt = courtMatches
-      .filter((m) => m.status === 'COMPLETED')
-      .sort((a, b) => {
-        const ta = a.completedAt ? new Date(a.completedAt).getTime() : 0;
-        const tb = b.completedAt ? new Date(b.completedAt).getTime() : 0;
-        return ta - tb || a.roundOrder - b.roundOrder || a.id - b.id;
-      });
-    const playingOnCourt = courtMatches
-      .filter((m) => m.status === 'PLAYING')
-      .sort((a, b) => a.roundOrder - b.roundOrder || a.id - b.id);
-    const queuedOnCourt = courtMatches
-      .filter((m) => m.status === 'QUEUED')
-      .sort((a, b) => a.roundOrder - b.roundOrder || a.id - b.id);
-    if (queuedOnCourt.length > 0) {
-      nextQueuedIdByCourt.set(c.id, queuedOnCourt[0].id);
-    }
-    queuedOnCourt.forEach((m, qIdx) => {
-      queuePosById.set(m.id, qIdx);
-    });
-    const orderedOnCourt = [...completedOnCourt, ...playingOnCourt, ...queuedOnCourt];
-    orderedOnCourt.forEach((m, idx) => {
-      matchNumberById.set(m.id, idx + 1);
-    });
-  }
-
-  // Sort queued matches by per-court queue depth first (all "Sắp vào" matches across courts at the top),
-  // then by court order so upcoming slots across courts always appear side-by-side from nearest to furthest.
-  const queuedMatches = detail.matches
-    .filter((m) => m.status === 'QUEUED')
-    .sort(
-      (a, b) =>
-        (queuePosById.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
-          (queuePosById.get(b.id) ?? Number.MAX_SAFE_INTEGER) ||
-        (courtOrderById.get(a.courtId) ?? 0) - (courtOrderById.get(b.courtId) ?? 0) ||
-        a.id - b.id
-    );
-  const playingMatchesList = detail.matches
-    .filter((m) => m.status === 'PLAYING')
-    .sort(
-      (a, b) =>
-        (courtOrderById.get(a.courtId) ?? 0) - (courtOrderById.get(b.courtId) ?? 0) ||
-        a.roundOrder - b.roundOrder ||
-        a.id - b.id
-    );
-  const completedMatchesList = detail.matches
+  // Chronological 1-based match numbering ("Trận 1", "Trận 2", ...)
+  const completedAsc = detail.matches
     .filter((m) => m.status === 'COMPLETED')
     .sort((a, b) => {
       const ta = a.completedAt ? new Date(a.completedAt).getTime() : 0;
       const tb = b.completedAt ? new Date(b.completedAt).getTime() : 0;
-      return tb - ta || b.roundOrder - a.roundOrder || b.id - a.id;
+      return ta - tb || a.roundOrder - b.roundOrder || a.id - b.id;
     });
+  const playingMatchesList = detail.matches
+    .filter((m) => m.status === 'PLAYING')
+    .sort((a, b) => a.roundOrder - b.roundOrder || a.id - b.id);
+  const queuedMatches = detail.matches
+    .filter((m) => m.status === 'QUEUED')
+    .sort((a, b) => a.roundOrder - b.roundOrder || a.id - b.id);
+  const completedMatchesList = [...completedAsc].reverse();
+
+  const matchNumberById = new Map<number, number>();
+  [...completedAsc, ...playingMatchesList, ...queuedMatches].forEach((m, idx) => {
+    matchNumberById.set(m.id, idx + 1);
+  });
+
+  const playing = playingMatchesList[0];
+  const nextUp = queuedMatches[0];
+  const elapsed = playing ? formatElapsed(playing.startedAt, nowMs) : null;
 
   function normalizeAttendanceChoice(status: PlayerSessionStatus): 'ABSENT' | 'READY' | 'LEFT' {
     if (status === 'ABSENT') return 'ABSENT';
@@ -404,10 +296,9 @@ export function SessionLivePage({
     p: ParticipantView,
     targetChoice: 'ABSENT' | 'READY' | 'LEFT'
   ) {
-    const activeCourt = playingCourtByPlayerId.get(p.playerId);
-    if (activeCourt && (targetChoice === 'LEFT' || targetChoice === 'ABSENT')) {
+    if (playingPlayerIds.has(p.playerId) && (targetChoice === 'LEFT' || targetChoice === 'ABSENT')) {
       setAttendanceModalError(
-        `${p.name} đang đánh ở ${activeCourt} — vui lòng đổi người, tick xong trận hoặc hủy cặp đấu trước.`
+        `${p.name} đang đánh ở ${court.name} — vui lòng tick xong trận hoặc hủy cặp đấu trước.`
       );
       return;
     }
@@ -428,7 +319,7 @@ export function SessionLivePage({
   }
 
   async function handleSaveAttendance() {
-    if (!detail || isStateless) return;
+    if (!detail) return;
     setAttendanceModalError(null);
     setError(null);
     setBusy(true);
@@ -450,69 +341,15 @@ export function SessionLivePage({
     }
   }
 
-  async function handleAddExistingMemberInModal(playerId: number) {
-    if (!detail || isStateless) return;
-    setAttendanceModalError(null);
-    setBusy(true);
-    try {
-      const updated = await api.addParticipant(detail.session.id, {
-        existingPlayerId: playerId,
-        ticketPaid: true,
-      });
-      applyDetail(updated);
-      setDraftAttendance((prev) => ({ ...prev, [playerId]: 'READY' }));
-    } catch (err) {
-      setAttendanceModalError(
-        err instanceof Error ? err.message : 'Không thêm được thành viên vào buổi.'
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleAddModalGuest(e: React.FormEvent) {
-    e.preventDefault();
-    if (!detail || isStateless || !modalGuestName.trim()) return;
-    setAttendanceModalError(null);
-    setBusy(true);
-    try {
-      const existingIds = new Set(detail.participants.map((p) => p.playerId));
-      const parsed = parseFloat(modalGuestRating) || 3.0;
-      const updated = await api.addParticipant(detail.session.id, {
-        guestName: modalGuestName.trim(),
-        recRating: parsed,
-        ticketPaid: true,
-      });
-      applyDetail(updated);
-      setDraftAttendance((prev) => {
-        const next = { ...prev };
-        for (const p of updated.participants) {
-          if (!existingIds.has(p.playerId)) {
-            next[p.playerId] = 'READY';
-          }
-        }
-        return next;
-      });
-      setModalGuestName('');
-      await onClubRosterChanged?.();
-    } catch (err) {
-      setAttendanceModalError(err instanceof Error ? err.message : 'Không thêm được khách.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function handleConfirmCancelMatch() {
-    if (!detail || !cancelModal || cancelModal.countMatch === null || isStateless) return;
+    if (!detail || !cancelModal || cancelModal.countMatch === null) return;
     const targetMatchId = cancelModal.match.id;
     const countIt = cancelModal.countMatch;
     setError(null);
     setBusy(true);
     try {
       const updated = await api.cancelMatch(detail.session.id, targetMatchId, countIt);
-      setUndoStack((prev) =>
-        prev.filter((a) => !('matchId' in a) || a.matchId !== targetMatchId)
-      );
+      setUndoStack((prev) => prev.filter((a) => a.matchId !== targetMatchId));
       applyDetail(updated);
       setCancelModal(null);
     } catch (err) {
@@ -523,54 +360,8 @@ export function SessionLivePage({
     }
   }
 
-  async function handleCourtStateChange(
-    courtId: number,
-    action: 'OPEN' | 'CLOSE_NOW' | 'CLOSE_AFTER_MATCH'
-  ) {
-    if (!detail || isStateless) return;
-    setError(null);
-    setBusy(true);
-    try {
-      const updated = await api.updateCourtState(detail.session.id, courtId, action);
-      applyDetail(updated);
-      setCloseCourtTarget(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không cập nhật được trạng thái sân.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleAddCourtMidSession(e: React.FormEvent) {
-    e.preventDefault();
-    if (!detail || isStateless) return;
-    setError(null);
-    setBusy(true);
-    try {
-      const updated = await api.addCourt(detail.session.id, {
-        name: newCourtName.trim() || `Sân ${detail.courts.length + 1}`,
-        active: true,
-        scheduledOpenTime: newCourtOpenTime.trim() || undefined,
-        scheduledCloseTime: newCourtCloseTime.trim() || undefined,
-      });
-      applyDetail(updated);
-      setShowAddCourtModal(false);
-      setNewCourtName('');
-      setNewCourtOpenTime('');
-      setNewCourtCloseTime('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thêm được sân mới.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function handleCopyLink() {
     if (!detail) return;
-    if (isStateless) {
-      setShowShareLoginPrompt(true);
-      return;
-    }
     const publicUrl = `${window.location.origin}/s/${detail.session.publicCode}`;
     await navigator.clipboard.writeText(publicUrl);
     setCopied(true);
@@ -580,15 +371,6 @@ export function SessionLivePage({
   async function handleCompleteMatch(match: MatchView, withScore: boolean) {
     if (!detail) return;
     setError(null);
-    if (isStateless && localHandlers) {
-      localHandlers.completeMatch(
-        match.id,
-        withScore ? parseInt(scoreA, 10) || 0 : undefined,
-        withScore ? parseInt(scoreB, 10) || 0 : undefined
-      );
-      setScoreModalMatch(null);
-      return;
-    }
     setBusy(true);
     try {
       const updated = withScore
@@ -614,11 +396,6 @@ export function SessionLivePage({
     setError(null);
     const sA = parseInt(scoreA, 10) || 0;
     const sB = parseInt(scoreB, 10) || 0;
-    if (isStateless && localHandlers) {
-      localHandlers.updateScore(match.id, sA, sB);
-      setScoreModalMatch(null);
-      return;
-    }
     setBusy(true);
     try {
       const updated = await api.updateScore(detail.session.id, match.id, sA, sB);
@@ -631,29 +408,13 @@ export function SessionLivePage({
     }
   }
 
-  /** Reverses the most recent action: pops the snapshot stack in stateless mode, or invokes the inverse API endpoint. */
   async function handleUndo() {
-    if (!detail) return;
+    if (!detail || undoStack.length === 0) return;
     setError(null);
-    if (isStateless) {
-      onUndoExternal?.();
-      return;
-    }
-    if (undoStack.length === 0) return;
     const last = undoStack[undoStack.length - 1];
     setBusy(true);
     try {
-      let updated: SessionDetail;
-      if (last.kind === 'COMPLETE_MATCH') {
-        updated = await api.undoMatch(detail.session.id, last.matchId);
-      } else if (last.kind === 'SWAP') {
-        updated = await api.swapPlayer(detail.session.id, last.matchId, last.prevInId, last.prevOutId);
-      } else {
-        updated = await api.updateParticipant(detail.session.id, last.playerId, {
-          status: last.prevStatus,
-          ticketPaid: last.prevPaid,
-        });
-      }
+      const updated = await api.undoMatch(detail.session.id, last.matchId);
       setUndoStack((prev) => prev.slice(0, -1));
       applyDetail(updated);
     } catch (err) {
@@ -663,51 +424,14 @@ export function SessionLivePage({
     }
   }
 
-  async function handleSwap(inPlayerId: number) {
-    if (!detail || !swapTarget) return;
-    setError(null);
-    try {
-      if (isStateless && localHandlers) {
-        localHandlers.swapPlayer(swapTarget.match.id, swapTarget.outId, inPlayerId);
-      } else {
-        setBusy(true);
-        const updated = await api.swapPlayer(
-          detail.session.id,
-          swapTarget.match.id,
-          swapTarget.outId,
-          inPlayerId
-        );
-        setUndoStack((prev) => [
-          ...prev.slice(-9),
-          {
-            kind: 'SWAP',
-            matchId: swapTarget.match.id,
-            prevOutId: swapTarget.outId,
-            prevInId: inPlayerId,
-          },
-        ]);
-        applyDetail(updated);
-      }
-      setSwapTarget(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không đổi được người.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function handleRegenerate() {
     if (!detail) return;
     setError(null);
+    setBusy(true);
     try {
-      if (isStateless && localHandlers) {
-        localHandlers.regenerate();
-        return;
-      }
-      setBusy(true);
       applyDetail(await api.generateMatches(detail.session.id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể xếp lại lịch.');
+      setError(err instanceof Error ? err.message : 'Không thể xếp lịch.');
     } finally {
       setBusy(false);
     }
@@ -716,15 +440,8 @@ export function SessionLivePage({
   async function handleEndSession() {
     if (!detail) return;
     setError(null);
+    setBusy(true);
     try {
-      if (isStateless && localHandlers) {
-        localHandlers.endSession();
-        setShowEndConfirm(false);
-        setShowCostCalc(true);
-        setTab('stats');
-        return;
-      }
-      setBusy(true);
       const updated = await api.endSession(detail.session.id);
       applyDetail(updated);
       setShowEndConfirm(false);
@@ -741,12 +458,8 @@ export function SessionLivePage({
     if (!detail) return;
     if (!confirm('Reset toàn bộ trận đấu và số trận của buổi giao lưu này về 0?')) return;
     setError(null);
+    setBusy(true);
     try {
-      if (isStateless && localHandlers) {
-        localHandlers.resetSession();
-        return;
-      }
-      setBusy(true);
       setUndoStack([]);
       applyDetail(await api.resetSession(detail.session.id));
     } catch (err) {
@@ -756,112 +469,21 @@ export function SessionLivePage({
     }
   }
 
-  async function handleTogglePaid(playerId: number, current: boolean) {
-    if (!detail) return;
-    const prev = detail.participants.find((p) => p.playerId === playerId);
-    try {
-      if (isStateless && localHandlers) {
-        localHandlers.updateParticipant(playerId, { ticketPaid: !current });
-        return;
-      }
-      const updated = await api.updateParticipant(detail.session.id, playerId, {
-        ticketPaid: !current,
-      });
-      if (prev) {
-        setUndoStack((s) => [
-          ...s.slice(-9),
-          { kind: 'PARTICIPANT', playerId, prevStatus: prev.status, prevPaid: prev.ticketPaid },
-        ]);
-      }
-      applyDetail(updated);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi cập nhật vé.');
-    }
+  function togglePaidLocal(playerId: number) {
+    setPaidIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(playerId)) next.delete(playerId);
+      else next.add(playerId);
+      return next;
+    });
   }
 
-  async function handleAddDropIn(e: React.FormEvent) {
-    e.preventDefault();
-    if (!detail || !guestName.trim()) return;
-    setError(null);
-    try {
-      const parsed = parseFloat(guestRating) || 3.0;
-      if (isStateless && localHandlers) {
-        localHandlers.addDropIn(guestName.trim(), parsed);
-        setGuestName('');
-        return;
-      }
-      const updated = await api.addParticipant(detail.session.id, {
-        guestName: guestName.trim(),
-        recRating: parsed,
-        ticketPaid: true,
-      });
-      applyDetail(updated);
-      setGuestName('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thêm được khách.');
-    }
-  }
-
-  async function handleApplyRatingSuggestion(playerId: number, nextRating: number) {
-    if (!detail || isStateless) return;
-    const clubMember = clubPlayers.find((p) => p.id === playerId);
-    if (!clubMember) return;
-    try {
-      await api.updatePlayer(detail.session.clubId, playerId, {
-        name: clubMember.name,
-        gender: clubMember.gender,
-        recRating: nextRating,
-        duprRating: clubMember.duprRating,
-        guest: clubMember.guest,
-        notes: clubMember.notes ?? undefined,
-      });
-      setUpgradedIds((prev) => new Set(prev).add(playerId));
-      await onClubRosterChanged?.();
-      await refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không cập nhật được trình.');
-    }
-  }
-
-  // Heuristic REC rating adjustment hints for regular club members with >= 3 scored matches today:
-  // +0.10 for dominant performance (>=75% win rate & >=+8 pt diff), -0.05 for tough sessions (<=20% & <=-12).
-  const ratingSuggestions =
-    !isStateless && isAdmin
-      ? detail.stats.leaderboard
-          .filter((row) => {
-            if (upgradedIds.has(row.playerId)) return false;
-            const p = detail.participants.find((x) => x.playerId === row.playerId);
-            return p && !p.guest && row.scoredMatches >= 3 && row.recRating != null;
-          })
-          .map((row) => {
-            const cur = row.recRating ?? 3.0;
-            if (row.winRate >= 75 && row.pointDiff >= 8) {
-              return {
-                row,
-                next: Math.min(6.0, Math.round((cur + 0.1) * 100) / 100),
-                reason: `Thắng ${row.wins}/${row.scoredMatches} (${row.winRate}%), hiệu số +${row.pointDiff}`,
-              };
-            }
-            if (row.winRate <= 20 && row.pointDiff <= -12) {
-              return {
-                row,
-                next: Math.max(2.0, Math.round((cur - 0.05) * 100) / 100),
-                reason: `Thắng ${row.wins}/${row.scoredMatches} (${row.winRate}%), hiệu số ${row.pointDiff}`,
-              };
-            }
-            return null;
-          })
-          .filter((x): x is NonNullable<typeof x> => x !== null)
-      : [];
-
-  // Cost splitter: sanitizes VND inputs up to 9,999,999 đ and rounds each person's share up to the nearest 1,000 đ.
+  // Cost splitter: sanitizes VND inputs up to 9,999,999 đ and rounds up to nearest 1,000 đ
   const MAX_FEE = 9_999_999;
-
   function sanitizeFeeInput(raw: string): string {
     const digits = raw.replace(/\D/g, '');
     if (!digits) return '';
-    const clamped = Math.min(MAX_FEE, parseInt(digits, 10));
-    return String(clamped);
+    return String(Math.min(MAX_FEE, parseInt(digits, 10)));
   }
 
   const activeHeadcount = Math.max(1, splitCount ?? detail.participants.length);
@@ -869,8 +491,6 @@ export function SessionLivePage({
   const parsedBallFee = Math.min(MAX_FEE, Math.max(0, parseInt(ballFee, 10) || 0));
   const totalFee = parsedCourtFee + parsedBallFee;
   const perPersonCost = totalFee > 0 ? Math.ceil(totalFee / activeHeadcount / 1000) * 1000 : 0;
-  const paidCount = detail.participants.filter((p) => p.ticketPaid).length;
-  const playingCount = detail.matches.filter((m) => m.status === 'PLAYING').length;
 
   const costSplitterCard = isAdmin ? (
     <div className="ps-card p-4 space-y-3.5">
@@ -964,31 +584,40 @@ export function SessionLivePage({
             <div className="flex items-center justify-between text-xs">
               <span className="text-secondary">Đánh dấu đã chuyển khoản</span>
               <span className="font-medium tabular-nums text-accent">
-                {paidCount}/{detail.participants.length} người
+                {paidIds.size}/{detail.participants.length} người
               </span>
             </div>
             <div className="flex flex-wrap gap-2">
-              {detail.participants.map((p) => (
-                <button
-                  key={p.playerId}
-                  type="button"
-                  onClick={() => handleTogglePaid(p.playerId, p.ticketPaid)}
-                  className={`min-h-[40px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 border active:scale-95 transition ${
-                    p.ticketPaid
-                      ? 'bg-status-available-bg border-status-available/30 text-status-available'
-                      : 'bg-card border-subtle text-secondary hover:text-primary'
-                  }`}
-                >
-                  {p.ticketPaid && <CheckCircle className="w-3.5 h-3.5 shrink-0" />}
-                  <span>{p.name}</span>
-                </button>
-              ))}
+              {detail.participants.map((p) => {
+                const isPaid = paidIds.has(p.playerId);
+                return (
+                  <button
+                    key={p.playerId}
+                    type="button"
+                    onClick={() => togglePaidLocal(p.playerId)}
+                    className={`min-h-[40px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 border active:scale-95 transition ${
+                      isPaid
+                        ? 'bg-status-available-bg border-status-available/30 text-status-available'
+                        : 'bg-card border-subtle text-secondary hover:text-primary'
+                    }`}
+                  >
+                    {isPaid && <CheckCircle className="w-3.5 h-3.5 shrink-0" />}
+                    <span>{p.name}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
       )}
     </div>
   ) : null;
+
+  const courtBorder = playing
+    ? 'border-l-[3px] border-l-status-available'
+    : isEnded
+    ? 'border-l-[3px] border-l-status-danger'
+    : 'border-l-[3px] border-l-status-full';
 
   return (
     <div className="space-y-4">
@@ -1033,9 +662,7 @@ export function SessionLivePage({
               onClick={handleCopyLink}
               className="flex-1 sm:flex-none min-h-[40px] px-3.5 rounded-xl bg-accent-soft border border-accent-border text-accent text-xs font-medium flex items-center justify-center gap-1.5 active:scale-95 transition"
             >
-              {isStateless ? (
-                <Lock className="w-3.5 h-3.5" />
-              ) : copied ? (
+              {copied ? (
                 <Copy className="w-3.5 h-3.5" />
               ) : (
                 <ShareAndroid className="w-3.5 h-3.5" />
@@ -1045,33 +672,23 @@ export function SessionLivePage({
           </div>
         </div>
 
-        {/* Compact single-row session metadata (no boxy cards) */}
+        {/* Compact single-row session metadata */}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-1 text-xs text-secondary tabular-nums">
           <span className="font-medium text-primary">{formatSessionDateTime(scheduledIso)}</span>
           <span className="text-muted">·</span>
           <span>
-            {!isStateless
-              ? `${presentCount}/${detail.participants.length} có mặt`
-              : `${detail.participants.length}/${hardCap} người`}
+            {presentCount}/{detail.participants.length} có mặt
           </span>
           <span className="text-muted">·</span>
-          <span>
-            {closedCourts.length > 0
-              ? `${openCourts.length}/${detail.courts.length} sân mở`
-              : `${detail.courts.length} sân`}
-          </span>
+          <span>{court.name}</span>
           <span className="text-muted">·</span>
           <span>Chạm {targetScore}</span>
-          <span className="text-muted">·</span>
-          <span>
-            {detail.session.balancedRatio}/{100 - detail.session.balancedRatio}
-          </span>
         </div>
 
         {/* Admin Quick Action Toolbar */}
         {isAdmin && (
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-2 border-t border-subtle">
-            {!isStateless && !isEnded && (
+            {!isEnded && (
               <button
                 type="button"
                 disabled={busy}
@@ -1152,150 +769,58 @@ export function SessionLivePage({
         </div>
       )}
 
-      {/* TAB 1: LIVE COURTS (only shown when session is not ended) */}
+      {/* TAB 1: LIVE COURT */}
       {!isEnded && tab === 'courts' && (
         <div className="space-y-3">
-          {isDraft && !isEnded && (
+          {isDraft ? (
             <div className="ps-card p-5 text-center space-y-3 border-l-[3px] border-l-status-full">
-              {!isStateless ? (
-                <>
-                  <span className="inline-block px-2.5 py-1 rounded-full bg-status-full-bg text-status-full text-[11px] font-medium tabular-nums">
-                    Chưa bắt đầu{startComp ? ` · ${startComp.label}` : ''}
-                  </span>
-                  <p className="text-sm font-semibold">Điểm danh trước khi xếp sân</p>
-                  <p className="text-xs text-secondary tabular-nums">
-                    Đã có mặt{' '}
-                    <span className="font-semibold text-primary">
-                      {presentCount}/{detail.participants.length}
-                    </span>{' '}
-                    người
-                    {presentCount < 4 ? ' · Cần tối thiểu 4 người' : ' · Sẵn sàng bắt đầu'}
-                  </p>
-                  {isAdmin && (
-                    <div className="space-y-3 pt-1">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-md mx-auto">
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={openAttendanceModal}
-                          className="ps-btn-secondary min-h-[48px] flex items-center justify-center gap-1.5"
-                        >
-                          <Community className="w-4 h-4 text-accent" />
-                          <span>
-                            Người có mặt ({presentCount}/{detail.participants.length})
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy || presentCount < 4}
-                          onClick={handleRegenerate}
-                          className="ps-btn-primary min-h-[48px] disabled:opacity-40"
-                        >
-                          Xếp lịch thi đấu
-                        </button>
-                      </div>
-
-                      {detail.courts.length > 1 && (
-                        <div className="pt-2 border-t border-subtle/80 flex flex-wrap items-center justify-center gap-2">
-                          {detail.courts.map((c) => {
-                            const isOpen = c.active !== false;
-                            const windowLabel = formatCourtWindow(
-                              c.scheduledOpenTime,
-                              c.scheduledCloseTime
-                            );
-                            return (
-                              <button
-                                key={c.id}
-                                type="button"
-                                disabled={busy}
-                                onClick={() =>
-                                  handleCourtStateChange(c.id, isOpen ? 'CLOSE_NOW' : 'OPEN')
-                                }
-                                className={`min-h-[36px] px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition tabular-nums ${
-                                  isOpen
-                                    ? 'bg-status-available-bg border-status-available/30 text-status-available'
-                                    : 'bg-elevated border-subtle text-secondary hover:text-primary'
-                                }`}
-                              >
-                                <span
-                                  className={`w-2 h-2 rounded-full ${
-                                    isOpen ? 'bg-status-available' : 'bg-status-full'
-                                  }`}
-                                />
-                                <span>
-                                  {c.name}
-                                  {windowLabel ? ` (${windowLabel})` : ''}:{' '}
-                                  {isOpen ? 'Mở ngay' : 'Chưa mở'}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </>
-              ) : (
-                isAdmin && (
-                  <>
-                    <p className="text-sm font-medium">Sẵn sàng xếp lịch thi đấu</p>
-                    <button type="button" onClick={handleRegenerate} className="ps-btn-primary">
-                      Xếp lịch thi đấu
-                    </button>
-                  </>
-                )
+              <span className="inline-block px-2.5 py-1 rounded-full bg-status-full-bg text-status-full text-[11px] font-medium tabular-nums">
+                Chưa bắt đầu{startComp ? ` · ${startComp.label}` : ''}
+              </span>
+              <p className="text-sm font-semibold">Điểm danh trước khi xếp sân</p>
+              <p className="text-xs text-secondary tabular-nums">
+                Đã có mặt{' '}
+                <span className="font-semibold text-primary">
+                  {presentCount}/{detail.participants.length}
+                </span>{' '}
+                người
+                {presentCount < 4 ? ' · Cần tối thiểu 4 người' : ' · Sẵn sàng bắt đầu'}
+              </p>
+              {isAdmin && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-md mx-auto pt-1">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={openAttendanceModal}
+                    className="ps-btn-secondary min-h-[48px] flex items-center justify-center gap-1.5"
+                  >
+                    <Community className="w-4 h-4 text-accent" />
+                    <span>
+                      Người có mặt ({presentCount}/{detail.participants.length})
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || presentCount < 4}
+                    onClick={handleRegenerate}
+                    className="ps-btn-primary min-h-[48px] disabled:opacity-40"
+                  >
+                    Xếp lịch thi đấu
+                  </button>
+                </div>
               )}
             </div>
-          )}
-
-          {!isDraft && isAdmin && playingCount > 0 && (
-            <p className="text-[11px] text-muted flex items-center gap-1 px-1">
-              <DataTransferBoth className="w-3 h-3 shrink-0" />
-              <span>Chạm tên VĐV trên sân để đổi người nhanh</span>
-            </p>
-          )}
-
-          {!isDraft &&
-            openCourts.map((court) => {
-            const playing = detail.matches.find((m) => m.courtId === court.id && m.status === 'PLAYING');
-            const nextUp = detail.matches.find((m) => m.courtId === court.id && m.status === 'QUEUED');
-            const elapsed = playing ? formatElapsed(playing.startedAt, nowMs) : null;
-            const courtWindow = formatCourtWindow(court.scheduledOpenTime, court.scheduledCloseTime);
-            const nowMins = hhmmToMinutes(vnNow.timeLabel);
-            const closeMins = hhmmToMinutes(court.scheduledCloseTime);
-            const nearClose =
-              !court.closingAfterMatch &&
-              nowMins != null &&
-              closeMins != null &&
-              nowMins >= closeMins - 15;
-            const canCloseCourt =
-              isAdmin && !isStateless && !isEnded && !court.closingAfterMatch && openCourts.length > 1;
-
-            const courtBorder = court.closingAfterMatch
-              ? 'border-l-[3px] border-l-status-playing'
-              : playing
-              ? 'border-l-[3px] border-l-status-available'
-              : isEnded
-              ? 'border-l-[3px] border-l-status-danger'
-              : 'border-l-[3px] border-l-status-full';
-
-            return (
-              <div key={court.id} className={`ps-card p-4 space-y-3 ${courtBorder}`}>
+          ) : (
+            <>
+              <div className={`ps-card p-4 space-y-3 ${courtBorder}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${
-                        playing
-                          ? 'bg-status-available animate-live-dot'
-                          : isEnded
-                          ? 'bg-status-danger'
-                          : 'bg-status-full'
+                        playing ? 'bg-status-available animate-live-dot' : 'bg-status-full'
                       }`}
                     />
                     <span className="text-base font-semibold">{court.name}</span>
-                    {courtWindow && (
-                      <span className="text-xs text-secondary tabular-nums">{courtWindow}</span>
-                    )}
                     {playing && (
                       <span className="px-2 py-0.5 rounded-md bg-elevated text-[11px] font-medium tabular-nums text-secondary">
                         Trận {matchNumberById.get(playing.id) ?? playing.roundOrder}
@@ -1308,123 +833,37 @@ export function SessionLivePage({
                       </span>
                     )}
                   </div>
+
                   {playing ? (
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`px-2.5 py-0.5 rounded-md text-[11px] font-medium ${
-                          playing.matchType === 'BALANCED'
-                            ? 'bg-status-available-bg text-status-available'
-                            : 'bg-status-playing-bg text-status-playing'
-                        }`}
-                      >
-                        {playing.matchType === 'BALANCED' ? 'Cân trình' : 'Kéo trình'}
-                      </span>
-                      {canCloseCourt && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => setCloseCourtTarget(court)}
-                          className="min-h-[36px] px-3 rounded-xl border border-subtle bg-elevated hover:border-strong text-xs font-medium text-secondary hover:text-primary active:scale-95 transition"
-                        >
-                          Đóng sân
-                        </button>
-                      )}
-                      {isAdmin && !isStateless && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => setCancelModal({ match: playing, countMatch: null })}
-                          title="Hủy cặp đấu này"
-                          aria-label={`Hủy cặp đấu trên ${court.name}`}
-                          className="w-9 h-9 rounded-xl border border-subtle bg-elevated hover:bg-status-danger-bg hover:text-status-danger hover:border-status-danger/30 text-secondary flex items-center justify-center active:scale-95 transition"
-                        >
-                          <Xmark className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`px-2.5 py-0.5 rounded-md text-[11px] font-medium ${
-                          isEnded
-                            ? 'bg-status-danger-bg text-status-danger'
-                            : 'bg-status-full-bg text-status-full'
-                        }`}
-                      >
-                        {isEnded ? 'Đã kết thúc' : 'Sân trống'}
-                      </span>
-                      {canCloseCourt && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleCourtStateChange(court.id, 'CLOSE_NOW')}
-                          className="min-h-[36px] px-3 rounded-xl border border-subtle bg-elevated hover:border-strong text-xs font-medium text-secondary hover:text-primary active:scale-95 transition"
-                        >
-                          Đóng sân
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {!court.closingAfterMatch && nearClose && canCloseCourt && (
-                  <div className="px-3 py-2 rounded-xl bg-status-playing-bg border border-status-playing/30 flex items-center justify-between gap-2 text-xs">
-                    <span className="text-status-playing font-medium tabular-nums">
-                      Sắp hết giờ sân ({court.scheduledCloseTime})
-                    </span>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        playing
-                          ? setCloseCourtTarget(court)
-                          : handleCourtStateChange(court.id, 'CLOSE_NOW')
-                      }
-                      className="px-2.5 py-1 rounded-lg bg-card border border-subtle text-primary font-medium hover:bg-elevated shrink-0"
-                    >
-                      {playing ? 'Đóng sau trận này' : 'Đóng sân'}
-                    </button>
-                  </div>
-                )}
-
-                {court.closingAfterMatch && (
-                  <div className="px-3 py-2 rounded-xl bg-status-playing-bg border border-status-playing/30 flex items-center justify-between gap-2 text-xs">
-                    <span className="text-status-playing font-medium">
-                      Sẽ tự đóng sau trận này (không đôn thêm trận)
-                    </span>
-                    {isAdmin && !isStateless && (
+                    isAdmin && (
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() => handleCourtStateChange(court.id, 'OPEN')}
-                        className="px-2.5 py-1 rounded-lg bg-card border border-subtle text-primary font-medium hover:bg-elevated shrink-0"
+                        onClick={() => setCancelModal({ match: playing, countMatch: null })}
+                        title="Hủy cặp đấu này"
+                        aria-label={`Hủy cặp đấu trên ${court.name}`}
+                        className="w-9 h-9 rounded-xl border border-subtle bg-elevated hover:bg-status-danger-bg hover:text-status-danger hover:border-status-danger/30 text-secondary flex items-center justify-center active:scale-95 transition"
                       >
-                        Hủy đóng
+                        <Xmark className="w-4 h-4" />
                       </button>
-                    )}
-                  </div>
-                )}
+                    )
+                  ) : (
+                    <span className="px-2.5 py-0.5 rounded-md bg-status-full-bg text-status-full text-[11px] font-medium">
+                      Sân trống
+                    </span>
+                  )}
+                </div>
 
                 {playing ? (
                   <>
                     <div className="grid grid-cols-[1fr,auto,1fr] items-center gap-2 ps-subtle rounded-xl p-2.5 sm:p-3">
                       <div className="space-y-1.5 min-w-0">
                         {[playing.teamAP1, playing.teamAP2].map((slot) => {
-                          const pMeta = !isStateless ? participantById.get(slot.id) : undefined;
+                          const pMeta = participantById.get(slot.id);
                           return (
-                            <button
+                            <div
                               key={slot.id}
-                              type="button"
-                              disabled={!isAdmin}
-                              onClick={() =>
-                                isAdmin && setSwapTarget({ match: playing, outId: slot.id, outName: slot.name })
-                              }
-                              title={isAdmin ? 'Chạm để đổi người nhanh' : undefined}
-                              className={`w-full min-h-[44px] text-left rounded-xl px-2.5 py-1.5 flex flex-col justify-center transition ${
-                                isAdmin
-                                  ? 'bg-card border border-subtle/80 hover:border-accent-border hover:bg-accent-soft/40 active:scale-[0.98]'
-                                  : ''
-                              }`}
+                              className="w-full min-h-[44px] text-left rounded-xl px-2.5 py-1.5 flex flex-col justify-center bg-card border border-subtle/80"
                             >
                               <span className="text-sm sm:text-[15px] font-medium leading-tight">
                                 <PlayerNameWithBadges
@@ -1436,7 +875,7 @@ export function SessionLivePage({
                               <span className="text-[11px] text-secondary tabular-nums mt-0.5">
                                 {formatRating(slot.recRating, slot.duprRating, ratingMode)}
                               </span>
-                            </button>
+                            </div>
                           );
                         })}
                       </div>
@@ -1445,21 +884,11 @@ export function SessionLivePage({
 
                       <div className="space-y-1.5 min-w-0">
                         {[playing.teamBP1, playing.teamBP2].map((slot) => {
-                          const pMeta = !isStateless ? participantById.get(slot.id) : undefined;
+                          const pMeta = participantById.get(slot.id);
                           return (
-                            <button
+                            <div
                               key={slot.id}
-                              type="button"
-                              disabled={!isAdmin}
-                              onClick={() =>
-                                isAdmin && setSwapTarget({ match: playing, outId: slot.id, outName: slot.name })
-                              }
-                              title={isAdmin ? 'Chạm để đổi người nhanh' : undefined}
-                              className={`w-full min-h-[44px] text-right rounded-xl px-2.5 py-1.5 flex flex-col items-end justify-center transition ${
-                                isAdmin
-                                  ? 'bg-card border border-subtle/80 hover:border-accent-border hover:bg-accent-soft/40 active:scale-[0.98]'
-                                  : ''
-                              }`}
+                              className="w-full min-h-[44px] text-right rounded-xl px-2.5 py-1.5 flex flex-col items-end justify-center bg-card border border-subtle/80"
                             >
                               <span className="text-sm sm:text-[15px] font-medium leading-tight">
                                 <PlayerNameWithBadges
@@ -1471,7 +900,7 @@ export function SessionLivePage({
                               <span className="text-[11px] text-secondary tabular-nums mt-0.5">
                                 {formatRating(slot.recRating, slot.duprRating, ratingMode)}
                               </span>
-                            </button>
+                            </div>
                           );
                         })}
                       </div>
@@ -1503,11 +932,24 @@ export function SessionLivePage({
                     )}
                   </>
                 ) : (
-                  <p className="text-xs text-secondary py-2">
-                    {isEnded
-                      ? 'Buổi giao lưu đã kết thúc.'
-                      : 'Đang chờ đủ 4 người rảnh ngoài sân để tự động ghép cặp mới.'}
-                  </p>
+                  <div className="py-2 space-y-2">
+                    <p className="text-xs text-secondary">
+                      {presentCount < 4
+                        ? `Hiện mới có ${presentCount} người có mặt — cần ít nhất 4 người để tiếp tục xếp cặp.`
+                        : 'Sân đang trống. Bấm tính lại lịch để xếp lượt mới.'}
+                    </p>
+                    {isAdmin && presentCount >= 4 && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handleRegenerate}
+                        className="ps-btn-secondary !min-h-[40px] text-xs inline-flex items-center gap-1.5"
+                      >
+                        <Refresh className="w-3.5 h-3.5" />
+                        <span>Xếp lượt tiếp theo</span>
+                      </button>
+                    )}
+                  </div>
                 )}
 
                 {nextUp && (
@@ -1524,152 +966,30 @@ export function SessionLivePage({
                   </div>
                 )}
               </div>
-            );
-          })}
 
-          {!isDraft && closedCourts.length > 0 && !isEnded && (
-            <div className="ps-card p-4 space-y-2.5 border-l-[3px] border-l-status-full">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold">
-                  Sân đang đóng / Chưa mở ({closedCourts.length})
-                </span>
-                <span className="text-[11px] text-secondary">Bấm Mở sân khi nhận sân</span>
-              </div>
-              <div className="space-y-2">
-                {closedCourts.map((c) => {
-                  const windowLabel = formatCourtWindow(c.scheduledOpenTime, c.scheduledCloseTime);
-                  const nowMins = hhmmToMinutes(vnNow.timeLabel);
-                  const openMins = hhmmToMinutes(c.scheduledOpenTime);
-                  const closeMins = hhmmToMinutes(c.scheduledCloseTime);
-                  const readyToOpenNow =
-                    nowMins != null &&
-                    openMins != null &&
-                    nowMins >= openMins &&
-                    (closeMins == null || nowMins < closeMins);
-
-                  return (
-                    <div
-                      key={c.id}
-                      className="px-3.5 py-2.5 rounded-xl ps-subtle flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <p className="text-sm font-semibold text-primary truncate">{c.name}</p>
-                          {windowLabel && (
-                            <span className="text-xs text-secondary tabular-nums">
-                              {windowLabel}
-                            </span>
-                          )}
-                        </div>
-                        <p
-                          className={`text-[11px] mt-0.5 ${
-                            readyToOpenNow ? 'text-accent font-semibold' : 'text-secondary'
-                          }`}
-                        >
-                          {readyToOpenNow
-                            ? `Đã đến giờ mở sân (${c.scheduledOpenTime})`
-                            : 'Chưa xếp cặp vào sân này'}
-                        </p>
-                      </div>
-                      {isAdmin && !isStateless && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleCourtStateChange(c.id, 'OPEN')}
-                          className="min-h-[42px] px-4 rounded-xl bg-accent hover:bg-accent-hover text-accent-ink text-xs font-semibold shrink-0 active:scale-95 transition"
-                        >
-                          Mở sân ngay
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {!isDraft && isAdmin && !isEnded && (
-            <div className="ps-card p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-semibold">Điều phối nhanh tại sân</span>
-                <div className="flex items-center gap-1.5">
-                  {!isStateless && detail.courts.length < 12 && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setNewCourtName(`Sân ${detail.courts.length + 1}`);
-                        setNewCourtOpenTime(vnNow.timeLabel);
-                        setNewCourtCloseTime('');
-                        setShowAddCourtModal(true);
-                      }}
-                      className="ps-btn-secondary !min-h-[38px] text-xs flex items-center gap-1"
-                    >
-                      <Plus className="w-3.5 h-3.5 text-accent" />
-                      <span>Thêm sân</span>
-                    </button>
-                  )}
+              {isAdmin && presentCount >= 4 && (
+                <div className="flex justify-end">
                   <button
                     type="button"
                     disabled={busy}
                     onClick={handleRegenerate}
-                    className="ps-btn-secondary !min-h-[38px] text-xs flex items-center gap-1.5"
+                    className="ps-btn-secondary !min-h-[38px] text-xs inline-flex items-center gap-1.5"
                   >
                     <Refresh className="w-3.5 h-3.5" />
-                    <span>Tính lại lịch</span>
+                    <span>Tính lại hàng chờ</span>
                   </button>
                 </div>
-              </div>
-
-              <form onSubmit={handleAddDropIn} className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="text"
-                  value={guestName}
-                  onChange={(e) => setGuestName(e.target.value)}
-                  placeholder="Khách xé vé mới tới (Tên)"
-                  className="ps-input w-full sm:flex-1"
-                />
-                <div className="flex gap-2">
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    step="0.05"
-                    min="1.5"
-                    max="6.5"
-                    value={guestRating}
-                    onChange={(e) => setGuestRating(e.target.value)}
-                    aria-label="Trình khách xé vé"
-                    className="ps-input w-24 tabular-nums text-center !px-2.5"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowSelfCheck(true)}
-                    title="Tự chấm nhanh 5 kỹ thuật"
-                    className="ps-btn-secondary !px-3.5 text-accent shrink-0 flex items-center justify-center"
-                  >
-                    <ControlSlider className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={detail.participants.length >= hardCap}
-                    className="ps-btn-primary flex-1 sm:flex-none !px-4 text-xs flex items-center justify-center gap-1.5 shrink-0"
-                  >
-                    <UserPlus className="w-4 h-4" />
-                    <span>Thêm khách</span>
-                  </button>
-                </div>
-              </form>
-            </div>
+              )}
+            </>
           )}
 
           {costSplitterCard}
         </div>
       )}
 
-      {/* TAB 2: SCHEDULE & SCORES (1-column list with 3 filter options: Đang Chờ | Đang Đánh | Đã Đánh) */}
+      {/* TAB 2: SCHEDULE & SCORES */}
       {tab === 'matches' && (
         <div className="space-y-3">
-          {/* 3-option filter bar */}
           <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-elevated border border-subtle">
             {(
               [
@@ -1715,7 +1035,7 @@ export function SessionLivePage({
             })}
           </div>
 
-          {/* OPTION 1: ĐANG CHỜ (gần nhất -> xa nhất) */}
+          {/* OPTION 1: ĐANG CHỜ */}
           {matchFilter === 'QUEUED' && (
             <div className="space-y-2.5">
               {queuedMatches.length === 0 ? (
@@ -1723,14 +1043,14 @@ export function SessionLivePage({
                   Không có trận đang chờ
                 </div>
               ) : (
-                queuedMatches.map((m) => {
+                queuedMatches.map((m, idx) => {
                   const matchNum = matchNumberById.get(m.id) ?? m.roundOrder;
-                  const isNextOnCourt = nextQueuedIdByCourt.get(m.courtId) === m.id;
+                  const isNext = idx === 0;
                   return (
                     <div
                       key={m.id}
                       className={`ps-card p-3.5 space-y-2 ${
-                        isNextOnCourt ? 'border-l-[3px] border-l-status-queue' : ''
+                        isNext ? 'border-l-[3px] border-l-status-queue' : ''
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 text-xs">
@@ -1741,21 +1061,12 @@ export function SessionLivePage({
                           <span className="font-medium text-secondary truncate">
                             {m.courtName}
                           </span>
-                          {isNextOnCourt && (
+                          {isNext && (
                             <span className="px-1.5 py-0.5 rounded-md bg-status-queue-bg text-status-queue text-[10px] font-medium shrink-0">
                               Sắp vào
                             </span>
                           )}
                         </div>
-                        <span
-                          className={`px-2 py-0.5 rounded-md text-[11px] font-medium shrink-0 ${
-                            m.matchType === 'BALANCED'
-                              ? 'bg-status-available-bg text-status-available'
-                              : 'bg-status-playing-bg text-status-playing'
-                          }`}
-                        >
-                          {m.matchType === 'BALANCED' ? 'Cân trình' : 'Kéo trình'}
-                        </span>
                       </div>
 
                       <div className="grid grid-cols-[1fr,auto,1fr] items-center gap-2 text-sm">
@@ -1763,15 +1074,15 @@ export function SessionLivePage({
                           <div>
                             <PlayerNameWithBadges
                               name={m.teamAP1.name}
-                              late={!isStateless && participantById.get(m.teamAP1.id)?.late}
-                              leftEarly={!isStateless && participantById.get(m.teamAP1.id)?.leftEarly}
+                              late={participantById.get(m.teamAP1.id)?.late}
+                              leftEarly={participantById.get(m.teamAP1.id)?.leftEarly}
                             />
                           </div>
                           <div>
                             <PlayerNameWithBadges
                               name={m.teamAP2.name}
-                              late={!isStateless && participantById.get(m.teamAP2.id)?.late}
-                              leftEarly={!isStateless && participantById.get(m.teamAP2.id)?.leftEarly}
+                              late={participantById.get(m.teamAP2.id)?.late}
+                              leftEarly={participantById.get(m.teamAP2.id)?.leftEarly}
                             />
                           </div>
                         </div>
@@ -1782,15 +1093,15 @@ export function SessionLivePage({
                           <div>
                             <PlayerNameWithBadges
                               name={m.teamBP1.name}
-                              late={!isStateless && participantById.get(m.teamBP1.id)?.late}
-                              leftEarly={!isStateless && participantById.get(m.teamBP1.id)?.leftEarly}
+                              late={participantById.get(m.teamBP1.id)?.late}
+                              leftEarly={participantById.get(m.teamBP1.id)?.leftEarly}
                             />
                           </div>
                           <div>
                             <PlayerNameWithBadges
                               name={m.teamBP2.name}
-                              late={!isStateless && participantById.get(m.teamBP2.id)?.late}
-                              leftEarly={!isStateless && participantById.get(m.teamBP2.id)?.leftEarly}
+                              late={participantById.get(m.teamBP2.id)?.late}
+                              leftEarly={participantById.get(m.teamBP2.id)?.leftEarly}
                             />
                           </div>
                         </div>
@@ -1807,12 +1118,12 @@ export function SessionLivePage({
             <div className="space-y-2.5">
               {playingMatchesList.length === 0 ? (
                 <div className="ps-card p-6 text-center text-xs text-secondary">
-                  Hiện chưa có sân nào đang đánh
+                  Hiện chưa có trận nào đang đánh
                 </div>
               ) : (
                 playingMatchesList.map((m) => {
                   const matchNum = matchNumberById.get(m.id) ?? m.roundOrder;
-                  const elapsed = formatElapsed(m.startedAt, nowMs);
+                  const matchElapsed = formatElapsed(m.startedAt, nowMs);
                   return (
                     <div
                       key={m.id}
@@ -1826,23 +1137,14 @@ export function SessionLivePage({
                           <span className="font-semibold text-primary truncate">
                             {m.courtName}
                           </span>
-                          {(m.startedAt || elapsed) && (
+                          {(m.startedAt || matchElapsed) && (
                             <span className="inline-flex items-center gap-1 text-secondary tabular-nums shrink-0">
                               <Clock className="w-3 h-3" />
                               {m.startedAt ? formatTimeHHMM(m.startedAt) : ''}
-                              {elapsed ? ` · ${elapsed}` : ''}
+                              {matchElapsed ? ` · ${matchElapsed}` : ''}
                             </span>
                           )}
                         </div>
-                        <span
-                          className={`px-2 py-0.5 rounded-md text-[11px] font-medium shrink-0 ${
-                            m.matchType === 'BALANCED'
-                              ? 'bg-status-available-bg text-status-available'
-                              : 'bg-status-playing-bg text-status-playing'
-                          }`}
-                        >
-                          {m.matchType === 'BALANCED' ? 'Cân trình' : 'Kéo trình'}
-                        </span>
                       </div>
 
                       <div className="grid grid-cols-[1fr,auto,1fr] items-center gap-2 text-sm">
@@ -1850,15 +1152,15 @@ export function SessionLivePage({
                           <div>
                             <PlayerNameWithBadges
                               name={m.teamAP1.name}
-                              late={!isStateless && participantById.get(m.teamAP1.id)?.late}
-                              leftEarly={!isStateless && participantById.get(m.teamAP1.id)?.leftEarly}
+                              late={participantById.get(m.teamAP1.id)?.late}
+                              leftEarly={participantById.get(m.teamAP1.id)?.leftEarly}
                             />
                           </div>
                           <div>
                             <PlayerNameWithBadges
                               name={m.teamAP2.name}
-                              late={!isStateless && participantById.get(m.teamAP2.id)?.late}
-                              leftEarly={!isStateless && participantById.get(m.teamAP2.id)?.leftEarly}
+                              late={participantById.get(m.teamAP2.id)?.late}
+                              leftEarly={participantById.get(m.teamAP2.id)?.leftEarly}
                             />
                           </div>
                         </div>
@@ -1869,15 +1171,15 @@ export function SessionLivePage({
                           <div>
                             <PlayerNameWithBadges
                               name={m.teamBP1.name}
-                              late={!isStateless && participantById.get(m.teamBP1.id)?.late}
-                              leftEarly={!isStateless && participantById.get(m.teamBP1.id)?.leftEarly}
+                              late={participantById.get(m.teamBP1.id)?.late}
+                              leftEarly={participantById.get(m.teamBP1.id)?.leftEarly}
                             />
                           </div>
                           <div>
                             <PlayerNameWithBadges
                               name={m.teamBP2.name}
-                              late={!isStateless && participantById.get(m.teamBP2.id)?.late}
-                              leftEarly={!isStateless && participantById.get(m.teamBP2.id)?.leftEarly}
+                              late={participantById.get(m.teamBP2.id)?.late}
+                              leftEarly={participantById.get(m.teamBP2.id)?.leftEarly}
                             />
                           </div>
                         </div>
@@ -1915,7 +1217,7 @@ export function SessionLivePage({
             </div>
           )}
 
-          {/* OPTION 3: ĐÃ ĐÁNH (gần nhất -> xa nhất) */}
+          {/* OPTION 3: ĐÃ ĐÁNH */}
           {matchFilter === 'COMPLETED' && (
             <div className="space-y-2.5">
               {completedMatchesList.length === 0 ? (
@@ -1944,22 +1246,11 @@ export function SessionLivePage({
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end">
-                          <span
-                            className={`px-2 py-0.5 rounded-md text-[11px] font-medium ${
-                              m.matchType === 'BALANCED'
-                                ? 'bg-status-available-bg text-status-available'
-                                : 'bg-status-playing-bg text-status-playing'
-                            }`}
-                          >
-                            {m.matchType === 'BALANCED' ? 'Cân trình' : 'Kéo trình'}
+                        {!hasScore && (
+                          <span className="px-2 py-0.5 rounded-md bg-status-full-bg text-status-full text-[11px] font-medium shrink-0">
+                            Chưa tỷ số
                           </span>
-                          {!hasScore && (
-                            <span className="px-2 py-0.5 rounded-md bg-status-full-bg text-status-full text-[11px] font-medium">
-                              Chưa tỷ số
-                            </span>
-                          )}
-                        </div>
+                        )}
                       </div>
 
                       <div className="grid grid-cols-[1fr,auto,1fr] items-center gap-2 text-sm">
@@ -1967,15 +1258,15 @@ export function SessionLivePage({
                           <div>
                             <PlayerNameWithBadges
                               name={m.teamAP1.name}
-                              late={!isStateless && participantById.get(m.teamAP1.id)?.late}
-                              leftEarly={!isStateless && participantById.get(m.teamAP1.id)?.leftEarly}
+                              late={participantById.get(m.teamAP1.id)?.late}
+                              leftEarly={participantById.get(m.teamAP1.id)?.leftEarly}
                             />
                           </div>
                           <div>
                             <PlayerNameWithBadges
                               name={m.teamAP2.name}
-                              late={!isStateless && participantById.get(m.teamAP2.id)?.late}
-                              leftEarly={!isStateless && participantById.get(m.teamAP2.id)?.leftEarly}
+                              late={participantById.get(m.teamAP2.id)?.late}
+                              leftEarly={participantById.get(m.teamAP2.id)?.leftEarly}
                             />
                           </div>
                         </div>
@@ -1986,47 +1277,45 @@ export function SessionLivePage({
                           <div>
                             <PlayerNameWithBadges
                               name={m.teamBP1.name}
-                              late={!isStateless && participantById.get(m.teamBP1.id)?.late}
-                              leftEarly={!isStateless && participantById.get(m.teamBP1.id)?.leftEarly}
+                              late={participantById.get(m.teamBP1.id)?.late}
+                              leftEarly={participantById.get(m.teamBP1.id)?.leftEarly}
                             />
                           </div>
                           <div>
                             <PlayerNameWithBadges
                               name={m.teamBP2.name}
-                              late={!isStateless && participantById.get(m.teamBP2.id)?.late}
-                              leftEarly={!isStateless && participantById.get(m.teamBP2.id)?.leftEarly}
+                              late={participantById.get(m.teamBP2.id)?.late}
+                              leftEarly={participantById.get(m.teamBP2.id)?.leftEarly}
                             />
                           </div>
                         </div>
                       </div>
 
                       {isAdmin && (
-                        <div className={`grid gap-2 pt-1 border-t border-subtle/60 sm:flex sm:justify-end ${!isStateless ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                          {!isStateless && (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={async () => {
-                                setError(null);
-                                setBusy(true);
-                                try {
-                                  applyDetail(await api.undoMatch(detail.session.id, m.id));
-                                } catch (err) {
-                                  setError(
-                                    err instanceof Error
-                                      ? err.message
-                                      : 'Không thể đưa lại vào sân.'
-                                  );
-                                } finally {
-                                  setBusy(false);
-                                }
-                              }}
-                              className="min-h-[40px] px-3 rounded-xl border border-subtle bg-elevated text-xs font-medium text-secondary hover:text-primary flex items-center justify-center gap-1.5 active:scale-95 transition"
-                            >
-                              <Undo className="w-3.5 h-3.5" />
-                              <span>Đưa lại sân</span>
-                            </button>
-                          )}
+                        <div className="grid grid-cols-2 gap-2 pt-1 border-t border-subtle/60 sm:flex sm:justify-end">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              setError(null);
+                              setBusy(true);
+                              try {
+                                applyDetail(await api.undoMatch(detail.session.id, m.id));
+                              } catch (err) {
+                                setError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Không thể đưa lại vào sân.'
+                                );
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                            className="min-h-[40px] px-3 rounded-xl border border-subtle bg-elevated text-xs font-medium text-secondary hover:text-primary flex items-center justify-center gap-1.5 active:scale-95 transition"
+                          >
+                            <Undo className="w-3.5 h-3.5" />
+                            <span>Đưa lại sân</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
@@ -2060,9 +1349,7 @@ export function SessionLivePage({
               <h3 className="text-sm font-semibold">
                 {isEnded ? 'Tổng kết buổi' : 'Thống kê trực tiếp'}
               </h3>
-              <p className="text-xs text-secondary">
-                Xuất ảnh bảng xếp hạng & MVP
-              </p>
+              <p className="text-xs text-secondary">Xuất ảnh bảng xếp hạng & MVP</p>
             </div>
             <button
               type="button"
@@ -2078,7 +1365,7 @@ export function SessionLivePage({
             <div className="ps-card p-3 text-center">
               <p className="text-xs text-secondary">Đã hoàn thành</p>
               <p className="text-lg font-semibold tabular-nums">
-                {detail.stats.completedMatches}/{detail.stats.totalMatches}
+                {detail.stats.completedMatches}
               </p>
             </div>
             <div className="ps-card p-3 text-center">
@@ -2095,41 +1382,9 @@ export function SessionLivePage({
             </div>
           </div>
 
-          {ratingSuggestions.length > 0 && (
-            <div className="ps-card p-4 space-y-2.5 border-accent-border">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-accent">
-                <StatsUpSquare className="w-4 h-4" />
-                <span>Gợi ý cập nhật trình từ kết quả hôm nay</span>
-              </div>
-              {ratingSuggestions.map(({ row, next, reason }) => (
-                <div
-                  key={row.playerId}
-                  className="flex items-center justify-between gap-2 p-2.5 rounded-xl ps-subtle text-xs"
-                >
-                  <div>
-                    <span className="font-medium">{row.name}</span>{' '}
-                    <span className="text-secondary tabular-nums">
-                      ({row.recRating?.toFixed(2)} → {next.toFixed(2)})
-                    </span>
-                    <p className="text-[11px] text-secondary">{reason}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleApplyRatingSuggestion(row.playerId, next)}
-                    className="ps-btn-primary !min-h-[34px] !px-3 text-xs shrink-0"
-                  >
-                    Cập nhật {next.toFixed(2)}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
           <div className="ps-card overflow-hidden">
             {(() => {
-              const lateCount = !isStateless
-                ? detail.stats.leaderboard.filter((r) => r.late).length
-                : 0;
+              const lateCount = detail.stats.leaderboard.filter((r) => r.late).length;
               return (
                 <div className="px-3.5 sm:px-4 py-3 border-b border-subtle flex items-center justify-between gap-2">
                   <span className="text-sm font-semibold">Bảng số trận & Thành tích</span>
@@ -2153,9 +1408,9 @@ export function SessionLivePage({
 
             <div className="divide-y divide-subtle">
               {detail.stats.leaderboard.map((row) => {
-                const pMeta = !isStateless ? participantById.get(row.playerId) : undefined;
-                const isLate = !isStateless && Boolean(row.late || pMeta?.late);
-                const isLeftEarly = !isStateless && Boolean(row.leftEarly || pMeta?.leftEarly);
+                const pMeta = participantById.get(row.playerId);
+                const isLate = Boolean(row.late || pMeta?.late);
+                const isLeftEarly = Boolean(row.leftEarly || pMeta?.leftEarly);
                 const arrival = isLate
                   ? describeArrivalOffset(scheduledIso, pMeta?.checkedInAt)
                   : null;
@@ -2163,6 +1418,11 @@ export function SessionLivePage({
                   arrival && arrival.kind === 'LATE'
                     ? `Đến ${arrival.label.toLowerCase()}`
                     : 'Đến muộn';
+                const offset = pMeta?.fairnessOffset ?? 0;
+                const matchLabel =
+                  offset > 0
+                    ? `${row.matchesPlayed}/${row.matchesPlayed + offset} trận`
+                    : `${row.matchesPlayed} trận`;
 
                 return (
                   <div
@@ -2230,25 +1490,16 @@ export function SessionLivePage({
                     </span>
 
                     <div className="flex justify-center">
-                      {(() => {
-                        const offset = !isStateless ? (pMeta?.fairnessOffset ?? 0) : 0;
-                        const label =
+                      <span
+                        title={
                           offset > 0
-                            ? `${row.matchesPlayed}/${row.matchesPlayed + offset} trận`
-                            : `${row.matchesPlayed} trận`;
-                        return (
-                          <span
-                            title={
-                              offset > 0
-                                ? `Đã đánh ${row.matchesPlayed} trận (nếu đến đúng giờ là ${row.matchesPlayed + offset} trận)`
-                                : undefined
-                            }
-                            className="px-2.5 py-1 rounded-lg bg-elevated text-xs font-medium tabular-nums text-center whitespace-nowrap"
-                          >
-                            {label}
-                          </span>
-                        );
-                      })()}
+                            ? `Đã đánh ${row.matchesPlayed} trận (nếu đến đúng giờ là ${row.matchesPlayed + offset} trận)`
+                            : undefined
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-elevated text-xs font-medium tabular-nums text-center whitespace-nowrap"
+                      >
+                        {matchLabel}
+                      </span>
                     </div>
                   </div>
                 );
@@ -2260,87 +1511,8 @@ export function SessionLivePage({
         </div>
       )}
 
-      {/* Modals rendered via Portal into document.body (bottom sheet on mobile, centered dialog on desktop) */}
-      {swapTarget &&
-        createPortal(
-          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4">
-            <div className="animate-modal-pop w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl bg-card p-5 modal-safe-bottom sm:pb-5 border-t sm:border border-subtle space-y-3 max-h-[85vh] flex flex-col">
-              <div className="w-10 h-1 rounded-full bg-border-strong mx-auto -mt-1 sm:hidden shrink-0" />
-              <div className="flex items-center justify-between shrink-0">
-                <h3 className="text-base font-semibold">Thay cho {swapTarget.outName}</h3>
-                <button
-                  type="button"
-                  onClick={() => setSwapTarget(null)}
-                  aria-label="Đóng"
-                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-secondary hover:bg-elevated"
-                >
-                  <Xmark className="w-5 h-5" />
-                </button>
-              </div>
-              <p className="text-xs text-secondary shrink-0">Chọn người đang rảnh vào thay:</p>
-              <div className="divide-y divide-subtle overflow-y-auto flex-1">
-                {(() => {
-                  const candidates = detail.participants
-                    .filter((p) => {
-                      const inMatch = [
-                        swapTarget.match.teamAP1.id,
-                        swapTarget.match.teamAP2.id,
-                        swapTarget.match.teamBP1.id,
-                        swapTarget.match.teamBP2.id,
-                      ];
-                      if (inMatch.includes(p.playerId)) return false;
-                      if (p.status === 'LEFT' || p.status === 'ABSENT') return false;
-                      if (
-                        swapTarget.match.status === 'PLAYING' &&
-                        playingCourtByPlayerId.has(p.playerId)
-                      ) {
-                        return false;
-                      }
-                      return true;
-                    })
-                    .sort((a, b) => a.matchesPlayed - b.matchesPlayed);
-
-                  if (candidates.length === 0) {
-                    return (
-                      <p className="py-4 text-center text-xs text-secondary">
-                        Hiện không có VĐV nào đang rảnh bên ngoài.
-                      </p>
-                    );
-                  }
-
-                  return candidates.map((candidate) => (
-                    <button
-                      key={candidate.playerId}
-                      type="button"
-                      onClick={() => handleSwap(candidate.playerId)}
-                      className="w-full min-h-[48px] py-2.5 px-2.5 flex items-center justify-between text-left hover:bg-elevated active:bg-accent-soft rounded-xl transition"
-                    >
-                      <div>
-                        <PlayerNameWithBadges
-                          name={candidate.name}
-                          late={!isStateless && candidate.late}
-                          leftEarly={!isStateless && candidate.leftEarly}
-                          className="text-sm font-medium"
-                        />
-                        <span className="text-xs text-secondary ml-2 tabular-nums">
-                          ({formatRating(candidate.recRating, candidate.duprRating, ratingMode)})
-                        </span>
-                      </div>
-                      <span className="text-xs text-secondary tabular-nums shrink-0">
-                        {candidate.matchesPlayed} trận
-                      </span>
-                    </button>
-                  ));
-                })()}
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
-
-      {/* Attendance / Check-in & Early-Leave Modal (Club Sessions) */}
+      {/* Attendance / Check-in & Early-Leave Modal */}
       {showAttendanceModal &&
-        !isStateless &&
         createPortal(
           <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4">
             <div className="animate-modal-pop w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-card p-4 sm:p-5 modal-safe-bottom sm:pb-5 border-t sm:border border-subtle space-y-3 max-h-[92vh] sm:max-h-[88vh] flex flex-col">
@@ -2354,7 +1526,7 @@ export function SessionLivePage({
                       {formatSessionDateTime(scheduledIso)}
                     </span>{' '}
                     · Hiện tại <span className="font-medium text-primary">{vnNow.timeLabel}</span>{' '}
-                    · Muộn &gt; 20p
+                    · Muộn &gt; 15p
                   </p>
                 </div>
                 <button
@@ -2402,7 +1574,7 @@ export function SessionLivePage({
                 {detail.participants.map((p) => {
                   const choice =
                     draftAttendance[p.playerId] ?? normalizeAttendanceChoice(p.status);
-                  const activeCourt = playingCourtByPlayerId.get(p.playerId);
+                  const onCourt = playingPlayerIds.has(p.playerId);
                   const canChooseLeft = p.status !== 'ABSENT';
                   const arrival = describeArrivalOffset(scheduledIso, p.checkedInAt);
 
@@ -2424,9 +1596,9 @@ export function SessionLivePage({
                           </span>
                         </div>
                         <p className="text-[11px] text-secondary tabular-nums mt-0.5">
-                          {activeCourt ? (
+                          {onCourt ? (
                             <span className="text-status-playing font-medium">
-                              Đang đánh · {activeCourt}
+                              Đang đánh · {court.name}
                             </span>
                           ) : choice === 'LEFT' ? (
                             p.checkedOutAt ? (
@@ -2469,7 +1641,7 @@ export function SessionLivePage({
                             choice === 'ABSENT'
                               ? 'bg-card text-primary font-semibold border border-subtle'
                               : 'text-secondary hover:text-primary'
-                          } ${activeCourt || p.matchesPlayed > 0 ? 'opacity-45' : ''}`}
+                          } ${onCourt || p.matchesPlayed > 0 ? 'opacity-45' : ''}`}
                         >
                           Chưa tới
                         </button>
@@ -2491,7 +1663,7 @@ export function SessionLivePage({
                             choice === 'LEFT'
                               ? 'bg-status-full-bg text-status-full font-semibold border border-subtle'
                               : 'text-secondary hover:text-primary'
-                          } ${!canChooseLeft || activeCourt ? 'opacity-45' : ''}`}
+                          } ${!canChooseLeft || onCourt ? 'opacity-45' : ''}`}
                         >
                           Về sớm
                         </button>
@@ -2500,64 +1672,6 @@ export function SessionLivePage({
                   );
                 })}
               </div>
-
-              {detail.participants.length < hardCap && (
-                <div className="pt-2.5 border-t border-subtle space-y-2 shrink-0">
-                  <p className="text-[11px] font-medium text-secondary">
-                    Bổ sung người đến thêm ({detail.participants.length}/{hardCap})
-                  </p>
-                  {unlistedClubPlayers.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
-                      {unlistedClubPlayers.map((cp) => (
-                        <button
-                          key={cp.id}
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleAddExistingMemberInModal(cp.id)}
-                          className="min-h-[36px] px-2.5 rounded-xl border border-subtle bg-elevated hover:border-accent-border text-xs flex items-center gap-1 transition"
-                        >
-                          <Plus className="w-3.5 h-3.5 text-accent" />
-                          <span>{cp.name}</span>
-                          <span className="text-[11px] text-secondary tabular-nums">
-                            ({formatRating(cp.recRating, cp.duprRating, ratingMode)})
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  <form onSubmit={handleAddModalGuest} className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      value={modalGuestName}
-                      onChange={(e) => setModalGuestName(e.target.value)}
-                      placeholder="Khách vãng lai (Tên)"
-                      className="ps-input w-full sm:flex-1 !min-h-[42px]"
-                    />
-                    <div className="flex gap-2">
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        step="0.05"
-                        min="1.5"
-                        max="6.5"
-                        value={modalGuestRating}
-                        onChange={(e) => setModalGuestRating(e.target.value)}
-                        aria-label="Trình khách vãng lai"
-                        className="ps-input w-24 tabular-nums text-center !min-h-[42px] !px-2"
-                      />
-                      <button
-                        type="submit"
-                        disabled={busy || !modalGuestName.trim()}
-                        className="ps-btn-secondary flex-1 sm:flex-none !min-h-[42px] !px-3.5 text-xs flex items-center justify-center gap-1 shrink-0 disabled:opacity-40"
-                      >
-                        <UserPlus className="w-3.5 h-3.5" />
-                        <span>Thêm khách</span>
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              )}
 
               <div className="flex gap-2 pt-1 shrink-0">
                 <button
@@ -2587,7 +1701,6 @@ export function SessionLivePage({
 
       {/* 2-Step Cancel Match Modal ("Lưu hay Không lưu?" -> "Chắc chưa?") */}
       {cancelModal &&
-        !isStateless &&
         createPortal(
           <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4">
             <div className="animate-modal-pop w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl bg-card p-5 modal-safe-bottom sm:pb-5 border-t sm:border border-subtle space-y-3.5">
@@ -2708,103 +1821,6 @@ export function SessionLivePage({
           document.body
         )}
 
-      {/* Close Playing Court Confirmation Modal */}
-      {closeCourtTarget &&
-        !isStateless &&
-        createPortal(
-          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4">
-            <div className="animate-modal-pop w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl bg-card p-5 modal-safe-bottom sm:pb-5 border-t sm:border border-subtle space-y-3.5">
-              <div className="w-10 h-1 rounded-full bg-border-strong mx-auto -mt-1 sm:hidden" />
-              <h3 className="text-base font-semibold">Đóng {closeCourtTarget.name}?</h3>
-              <p className="text-xs text-secondary leading-relaxed">
-                Sân đang có trận đấu dở. Bấm{' '}
-                <strong className="font-medium text-primary">Đóng sau trận này</strong> để trận hiện tại đánh hết rồi tự động đóng sân và gom 4 người về quay vòng ở sân còn lại.
-              </p>
-              <div className="flex gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setCloseCourtTarget(null)}
-                  className="flex-1 min-h-[48px] ps-btn-secondary"
-                >
-                  Quay lại
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    handleCourtStateChange(closeCourtTarget.id, 'CLOSE_AFTER_MATCH')
-                  }
-                  className="flex-1 min-h-[48px] ps-btn-primary"
-                >
-                  {busy ? 'Đang lưu...' : 'Đóng sau trận này'}
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
-
-      {/* Add Court Mid-Session Modal */}
-      {showAddCourtModal &&
-        !isStateless &&
-        createPortal(
-          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4">
-            <form
-              onSubmit={handleAddCourtMidSession}
-              className="animate-modal-pop w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl bg-card p-5 modal-safe-bottom sm:pb-5 border-t sm:border border-subtle space-y-3.5"
-            >
-              <div className="w-10 h-1 rounded-full bg-border-strong mx-auto -mt-1 sm:hidden" />
-              <h3 className="text-base font-semibold">Thêm sân mới giữa buổi</h3>
-              <p className="text-xs text-secondary">
-                Sân mới sẽ mở ngay và tự ghép 4 người đang nghỉ vào đánh nếu đủ người.
-              </p>
-              <input
-                type="text"
-                required
-                value={newCourtName}
-                onChange={(e) => setNewCourtName(e.target.value)}
-                placeholder="VD: Sân 3"
-                className="ps-input w-full"
-              />
-              <div className="grid grid-cols-2 gap-2.5 text-xs">
-                <div className="min-w-0">
-                  <label className="block text-secondary mb-1">Giờ mở (tuỳ chọn)</label>
-                  <input
-                    type="time"
-                    value={newCourtOpenTime}
-                    onChange={(e) => setNewCourtOpenTime(e.target.value)}
-                    className="ps-input w-full tabular-nums !px-2.5"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <label className="block text-secondary mb-1">Giờ đóng (tuỳ chọn)</label>
-                  <input
-                    type="time"
-                    value={newCourtCloseTime}
-                    onChange={(e) => setNewCourtCloseTime(e.target.value)}
-                    className="ps-input w-full tabular-nums !px-2.5"
-                  />
-                </div>
-              </div>
-              <div className="flex gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setShowAddCourtModal(false)}
-                  className="flex-1 min-h-[48px] ps-btn-secondary"
-                >
-                  Hủy
-                </button>
-                <button type="submit" disabled={busy} className="flex-1 min-h-[48px] ps-btn-primary">
-                  {busy ? 'Đang mở...' : 'Mở sân ngay'}
-                </button>
-              </div>
-            </form>
-          </div>,
-          document.body
-        )}
-
       {/* End Session Confirmation Modal */}
       {showEndConfirm &&
         createPortal(
@@ -2816,12 +1832,11 @@ export function SessionLivePage({
                 <h3 className="text-base font-semibold text-primary">Kết thúc buổi chơi?</h3>
               </div>
               <p className="text-xs text-secondary leading-relaxed">
-                Đã xong{' '}
+                Đã hoàn thành{' '}
                 <span className="tabular-nums font-medium text-primary">
-                  {detail.stats.completedMatches}/{detail.stats.totalMatches}
+                  {detail.stats.completedMatches}
                 </span>{' '}
-                trận
-                {playingCount > 0 ? ` (còn ${playingCount} sân đang đánh)` : ''}. Đóng các lượt chờ để chốt MVP và chia tiền.
+                trận{playing ? ' (còn 1 trận đang đánh)' : ''}. Đóng hàng chờ để chốt MVP và chia tiền.
               </p>
               <div className="flex gap-2 pt-1">
                 <button
@@ -2839,42 +1854,6 @@ export function SessionLivePage({
                 >
                   {busy ? 'Đang chốt...' : 'Kết thúc sân'}
                 </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
-
-      {/* Share Link Login Prompt */}
-      {showShareLoginPrompt &&
-        createPortal(
-          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4">
-            <div className="animate-modal-pop w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl bg-card p-5 modal-safe-bottom sm:pb-5 border-t sm:border border-subtle space-y-3">
-              <div className="w-10 h-1 rounded-full bg-border-strong mx-auto -mt-1 sm:hidden" />
-              <h3 className="text-base font-semibold">Chia sẻ Link xem sân</h3>
-              <p className="text-xs text-secondary leading-relaxed">
-                Đăng nhập tài khoản CLB để tạo link công khai cho mọi người cùng xem lịch đấu.
-              </p>
-              <div className="flex gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowShareLoginPrompt(false)}
-                  className="flex-1 min-h-[48px] ps-btn-secondary"
-                >
-                  Để sau
-                </button>
-                {onRequestLogin && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowShareLoginPrompt(false);
-                      onRequestLogin();
-                    }}
-                    className="flex-1 min-h-[48px] ps-btn-primary"
-                  >
-                    Đăng nhập ngay
-                  </button>
-                )}
               </div>
             </div>
           </div>,
@@ -2949,16 +1928,6 @@ export function SessionLivePage({
           </div>,
           document.body
         )}
-
-      {showSelfCheck && (
-        <SkillSelfCheckModal
-          onApply={(val) => {
-            setGuestRating(val.toFixed(2));
-            setShowSelfCheck(false);
-          }}
-          onClose={() => setShowSelfCheck(false)}
-        />
-      )}
     </div>
   );
 }

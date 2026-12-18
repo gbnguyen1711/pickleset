@@ -329,7 +329,7 @@ export function AdminClubsPage({ currentUser }: Props) {
                         <p className="font-medium truncate">{s.title}</p>
                         <p className="text-secondary tabular-nums mt-0.5">
                           {formatSessionDateTime(s.createdAt)} ·{' '}
-                          {s.mode === 'OPEN_PLAY' ? 'Xé vé' : 'Sân CLB'}
+                          {(s.durationMinutes / 60).toFixed(1).replace('.0', '')}h
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">

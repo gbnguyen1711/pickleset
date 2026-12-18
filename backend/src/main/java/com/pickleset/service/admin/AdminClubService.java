@@ -118,12 +118,12 @@ public class AdminClubService {
         List<ClubSessionItem> recentSessions = allSessions.stream()
                 .limit(10)
                 .map(s -> new ClubSessionItem(
-                        s.getId(), s.getTitle(), s.getMode(), s.getStatus(),
+                        s.getId(), s.getTitle(), s.getStatus(),
                         s.getDurationMinutes(), s.getCreatedAt()
                 ))
                 .toList();
 
-        long playerCount = playerRepository.findByClubIdOrderByGuestAscNameAsc(clubId).size();
+        long playerCount = playerRepository.findByClubIdOrderByNameAsc(clubId).size();
         AdminClubSummary summary = toSummary(club, owner, playerCount, allSessions.size(), hasLive);
         return new AdminClubDetailResponse(summary, adminItems, recentSessions);
     }
@@ -227,7 +227,7 @@ public class AdminClubService {
         );
 
         return new ClubSessionItem(
-                session.getId(), session.getTitle(), session.getMode(), session.getStatus(),
+                session.getId(), session.getTitle(), session.getStatus(),
                 session.getDurationMinutes(), session.getCreatedAt()
         );
     }

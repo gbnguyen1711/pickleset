@@ -98,10 +98,8 @@ class AdminPortalIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(Map.of(
                                 "title", "Buổi Treo Live",
-                                "mode", "CLUB",
-                                "courtRotationMode", "SHARED_POOL",
                                 "durationMinutes", 60,
-                                "courtNames", List.of("Sân 1"),
+                                "courtName", "Sân 1",
                                 "playerIds", pids
                         ))))
                 .andExpect(status().isOk())

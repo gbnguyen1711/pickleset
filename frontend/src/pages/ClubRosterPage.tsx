@@ -69,7 +69,7 @@ export function ClubRosterPage({
     setShowAdd(true);
   }
 
-  /** Persists a new or edited player; preserves the existing `guest` flag when updating. */
+  /** Persists a new or edited club player. */
   async function handleSavePlayer(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -80,7 +80,6 @@ export function ClubRosterPage({
         gender,
         recRating: parseFloat(recRating),
         duprRating: duprRating.trim() ? parseFloat(duprRating) : null,
-        guest: editing ? editing.guest : false,
         notes: notes.trim() || undefined,
       };
       if (editing) {
@@ -190,11 +189,6 @@ export function ClubRosterPage({
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="font-medium text-sm truncate">{p.name}</span>
-                    {p.guest && (
-                      <span className="px-2 py-0.5 rounded-md bg-status-playing-bg text-status-playing text-[11px] font-medium shrink-0">
-                        Xé vé
-                      </span>
-                    )}
                   </div>
                   {p.notes && <p className="text-xs text-secondary truncate mt-0.5">{p.notes}</p>}
                 </div>

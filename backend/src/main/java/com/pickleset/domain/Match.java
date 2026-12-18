@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import java.time.Instant;
 
 /**
- * Represents a doubles match (2v2) scheduled on a specific {@link Court} within a {@link Session}.
+ * Represents a doubles match (2v2) scheduled on a {@link Court} within a {@link Session}.
  * Each match moves through {@code QUEUED -> PLAYING -> COMPLETED}, with optional undo back to
  * {@code PLAYING} and post-completion score editing.
  */
@@ -24,11 +24,6 @@ public class Match {
     // Monotonically increasing sequence number per session (used for chronological history & stats)
     @Column(name = "round_order", nullable = false)
     private int roundOrder;
-
-    // Indicates whether this match was generated as BALANCED or MENTOR_MIX
-    @Enumerated(EnumType.STRING)
-    @Column(name = "match_type", nullable = false, length = 20)
-    private Enums.MatchType matchType;
 
     // Team A player IDs (references players.id)
     @Column(name = "team_a_p1_id", nullable = false)
@@ -72,8 +67,6 @@ public class Match {
     public void setCourtId(Long courtId) { this.courtId = courtId; }
     public int getRoundOrder() { return roundOrder; }
     public void setRoundOrder(int roundOrder) { this.roundOrder = roundOrder; }
-    public Enums.MatchType getMatchType() { return matchType; }
-    public void setMatchType(Enums.MatchType matchType) { this.matchType = matchType; }
     public Long getTeamAP1Id() { return teamAP1Id; }
     public void setTeamAP1Id(Long teamAP1Id) { this.teamAP1Id = teamAP1Id; }
     public Long getTeamAP2Id() { return teamAP2Id; }

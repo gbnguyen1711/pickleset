@@ -2,7 +2,6 @@ import {
   ArrowRight,
   Clock,
   ControlSlider,
-  Flash,
   Group,
   Plus,
 } from 'iconoir-react';
@@ -12,7 +11,7 @@ import {
   type SessionSummary,
 } from '../types';
 
-export type MainHubSection = 'live' | 'history' | 'roster' | 'quiz' | 'quick';
+export type MainHubSection = 'live' | 'history' | 'roster' | 'quiz';
 
 interface Props {
   displayName: string;
@@ -25,9 +24,8 @@ interface Props {
 }
 
 /**
- * Authenticated Bento Lobby ("Menu chính") modeled after the spacious guest lobby.
- * Replaces the 5-tab bottom bar with one primary full-width court card and a 2x2 grid
- * of large, thumb-friendly feature tiles displaying live club counts.
+ * Authenticated Bento Lobby ("Menu chính") with one primary club-court card
+ * and clean, thumb-friendly feature tiles for Thành viên, Lịch sử đấu, and Đo trình độ.
  */
 export function ClubLobbyHub({
   displayName,
@@ -63,8 +61,8 @@ export function ClubLobbyHub({
               </div>
               <h2 className="text-base sm:text-lg font-semibold truncate">{liveSession.title}</h2>
               <p className="text-xs text-secondary tabular-nums">
-                {formatSessionDateTime(liveSession.scheduledStartAt ?? liveSession.createdAt)} ·{' '}
-                {liveSession.mode === 'OPEN_PLAY' ? 'Xé vé' : 'Sân CLB'}
+                {formatSessionDateTime(liveSession.scheduledStartAt ?? liveSession.createdAt)} · Chạm{' '}
+                {liveSession.targetScore ?? 11}
               </p>
             </div>
 
@@ -95,8 +93,8 @@ export function ClubLobbyHub({
               </span>
               <h2 className="text-base sm:text-lg font-semibold truncate">{draftSession.title}</h2>
               <p className="text-xs text-secondary tabular-nums">
-                Lịch đánh: {formatSessionDateTime(draftSession.scheduledStartAt ?? draftSession.createdAt)} ·{' '}
-                {draftSession.mode === 'OPEN_PLAY' ? 'Xé vé' : 'Sân CLB'}
+                Lịch đánh: {formatSessionDateTime(draftSession.scheduledStartAt ?? draftSession.createdAt)} · Chạm{' '}
+                {draftSession.targetScore ?? 11}
               </p>
             </div>
 
@@ -127,7 +125,7 @@ export function ClubLobbyHub({
                 Điều phối sân CLB
               </h2>
               <p className="text-xs text-secondary">
-                Tạo buổi, điểm danh và xếp kèo 70/30
+                1 sân (4–10 người) · Chu kỳ cân kèo xoay vòng đều trận
               </p>
             </div>
 
@@ -169,7 +167,7 @@ export function ClubLobbyHub({
         </button>
       )}
 
-      {/* 2x2 Bento Feature Tiles */}
+      {/* Bento Feature Tiles */}
       <div className="grid grid-cols-2 gap-3">
         <button
           type="button"
@@ -201,26 +199,17 @@ export function ClubLobbyHub({
 
         <button
           type="button"
-          onClick={() => onNavigate('quick')}
-          className="ps-card p-4 sm:p-5 text-left space-y-3 hover:border-strong active:scale-[0.98] transition flex flex-col justify-between min-h-[124px]"
-        >
-          <Flash className="w-5 h-5 text-status-playing" />
-          <div>
-            <p className="text-sm sm:text-base font-semibold">Xếp sân lẻ</p>
-            <p className="text-xs text-secondary mt-0.5">Xếp nhanh tối đa 4 sân</p>
-          </div>
-        </button>
-
-        <button
-          type="button"
           onClick={() => onNavigate('quiz')}
-          className="ps-card p-4 sm:p-5 text-left space-y-3 hover:border-strong active:scale-[0.98] transition flex flex-col justify-between min-h-[124px]"
+          className="col-span-2 ps-card p-4 sm:p-5 text-left hover:border-strong active:scale-[0.99] transition flex items-center justify-between gap-4 min-h-[88px]"
         >
-          <ControlSlider className="w-5 h-5 text-status-queue" />
-          <div>
-            <p className="text-sm sm:text-base font-semibold">Đo trình độ</p>
-            <p className="text-xs text-secondary mt-0.5">Chấm 5 kỹ thuật</p>
+          <div className="flex items-center gap-3.5 min-w-0">
+            <ControlSlider className="w-5 h-5 text-status-queue shrink-0" />
+            <div className="min-w-0">
+              <p className="text-sm sm:text-base font-semibold">Đo trình độ</p>
+              <p className="text-xs text-secondary mt-0.5">Chấm 5 kỹ thuật & xuất ảnh thẻ VĐV</p>
+            </div>
           </div>
+          <ArrowRight className="w-4 h-4 text-secondary shrink-0" />
         </button>
       </div>
     </div>

@@ -283,7 +283,7 @@ export function SessionHistoryPage({
                           {formatSessionDateTime(s.scheduledStartAt ?? s.createdAt)}
                         </span>
                         <span>·</span>
-                        <span>{s.mode === 'OPEN_PLAY' ? 'Xé vé' : 'Sân CLB'}</span>
+                        <span>Chạm {s.targetScore ?? 11}</span>
                         <span>·</span>
                         <span>{(s.durationMinutes / 60).toFixed(1).replace('.0', '')}h</span>
                       </div>
